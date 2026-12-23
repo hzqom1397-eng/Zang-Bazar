@@ -40,8 +40,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        requestNotificationPermission()
         createScreen()
+        requestNotificationPermission()
         loadPrices()
     }
 
@@ -58,6 +58,56 @@ class MainActivity : Activity() {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 100
             )
+        } else {
+            startPriceService()
+        }
+    }
+
+    private fun startPriceService() {
+        val serviceIntent = Intent(
+            this,
+            PriceMonitorService::class.java
+        )
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "شروع پایش قیمت ناموفق بود",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == 100) {
+            if (
+                grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                startPriceService()
+            } else {
+                Toast.makeText(
+                    this,
+                    "برای دریافت هشدار، اجازه اعلان را فعال کن",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -113,6 +163,7 @@ class MainActivity : Activity() {
                 setBackgroundColor(Color.rgb(15, 16, 18))
                 isClickable = true
                 isFocusable = true
+
                 setOnClickListener {
                     startActivity(
                         Intent(
@@ -185,9 +236,7 @@ class MainActivity : Activity() {
 
         root.addView(
             scroll,
-            LinearLayout.LayoutParams(
-                -1, 0, 1f
-            )
+            LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
         val refresh = Button(this).apply {
@@ -261,12 +310,11 @@ class MainActivity : Activity() {
                             formatter.format(item.price)
 
                         val change = changeRows[item.symbol]
-                        change?.text =
-                            String.format(
-                                Locale.US,
-                                "%+.2f%%",
-                                item.changePercent
-                            )
+                        change?.text = String.format(
+                            Locale.US,
+                            "%+.2f%%",
+                            item.changePercent
+                        )
 
                         change?.setTextColor(
                             if (item.changePercent >= 0)
