@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Generate signing key
+      - name: Generate permanent signing key
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
@@ -31,11 +31,10 @@ jobs:
 
           base64 -w 0 zang-bazar-release.jks > KEYSTORE_BASE64.txt
 
-      - name: Upload permanent key
+      - name: Upload signing key data
         uses: actions/upload-artifact@v4
         with:
           name: Zang-Bazar-Permanent-Key
-          path: |
-            zang-bazar-release.jks
-            KEYSTORE_BASE64.txt
+          path: KEYSTORE_BASE64.txt
           retention-days: 1
+          if-no-files-found: error
