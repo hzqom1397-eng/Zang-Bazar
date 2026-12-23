@@ -2,13 +2,14 @@
 package ir.zangbazar.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
-import java.util.concurrent.Executors
 import java.text.DecimalFormat
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
@@ -16,6 +17,7 @@ class MainActivity : Activity() {
     private val backgroundColor = Color.rgb(14, 22, 38)
     private val executor = Executors.newSingleThreadExecutor()
     private val priceViews = mutableMapOf<String, TextView>()
+
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
 
@@ -65,13 +67,31 @@ class MainActivity : Activity() {
         refreshButton = Button(this).apply {
             text = "به‌روزرسانی قیمت‌ها"
             textSize = 17f
-            setOnClickListener {
-                loadPrices()
-            }
+            setOnClickListener { loadPrices() }
         }
 
         root.addView(
             refreshButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                60
+            )
+        )
+
+        addSpace(root, 12)
+
+        val alertButton = Button(this).apply {
+            text = "مدیریت هشدارهای قیمت"
+            textSize = 17f
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, AlertActivity::class.java)
+                )
+            }
+        }
+
+        root.addView(
+            alertButton,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 60
@@ -142,14 +162,13 @@ class MainActivity : Activity() {
                             "$" + formatter.format(item.price)
                     }
 
-                    statusView.text = "آخرین دریافت قیمت با موفقیت انجام شد"
+                    statusView.text = "قیمت‌ها با موفقیت دریافت شدند"
                     refreshButton.isEnabled = true
                 }
 
             } catch (e: Exception) {
                 runOnUiThread {
-                    statusView.text =
-                        "دریافت قیمت ناموفق بود؛ اینترنت را بررسی کنید."
+                    statusView.text = "دریافت قیمت ناموفق بود؛ اینترنت را بررسی کنید."
                     refreshButton.isEnabled = true
                 }
             }
