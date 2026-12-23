@@ -34,14 +34,21 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Restore signing key
+      - name: Generate signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -e
-          test -n "$KEYSTORE_BASE64"
-          echo "$KEYSTORE_BASE64" | base64 --decode > app/zang-bazar-release.jks
-          test -s app/zang-bazar-release.jks
+          test -n "$KEYSTORE_PASSWORD"
+          keytool -genkeypair \
+            -keystore app/zang-bazar-release.jks \
+            -alias zangbazar \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Zang Bazar, O=Zang Bazar, C=IR"
 
       - name: Build signed APK
         env:
@@ -55,7 +62,7 @@ jobs:
           set -e
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
