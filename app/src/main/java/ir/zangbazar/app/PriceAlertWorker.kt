@@ -2,12 +2,15 @@
 package ir.zangbazar.app
 
 import android.Manifest
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -18,125 +21,114 @@ class PriceAlertWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
-    companion object {
-        private const val CHANNEL_ID = "zang_bazar_alerts"
-    }
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val prices = MarketRepository.getPrices()
+            val alerts = AlertStorage.load(applicationContext).toMutableList()
+            var changed = false
 
-    override suspend fun doWork(): Result =
-        withContext(Dispatchers.IO) {
-            try {
-                val alerts = AlertStorage.load(applicationContext)
-                if (alerts.isEmpty()) return@withContext Result.success()
+            alerts.forEachIndexed { index, alert ->
+                if (!alert.isActive) return@forEachIndexed
 
-                val prices = MarketRepository.getPrices()
-                val updatedAlerts = alerts.toMutableList()
+                val current = prices.firstOrNull {
+                    it.symbol.equals(alert.symbol, ignoreCase = true)
+                } ?: return@forEachIndexed
 
-                for (alert in alerts) {
-                    if (!alert.isActive) continue
+                val triggered = when (alert.direction) {
+                    AlertDirection.ABOVE ->
+                        current.price >= alert.targetPrice
 
-                    val currentPrice = prices
-                        .firstOrNull { it.symbol == alert.symbol }
-                        ?.price ?: continue
-
-                    val reached = when (alert.direction) {
-                        AlertDirection.ABOVE ->
-                            currentPrice >= alert.targetPrice
-
-                        AlertDirection.BELOW ->
-                            currentPrice <= alert.targetPrice
-                    }
-
-                    if (reached) {
-                        showNotification(
-                            alert.name,
-                            alert.symbol,
-                            currentPrice,
-                            alert.targetPrice,
-                            alert.direction
-                        )
-
-                        val index = updatedAlerts.indexOfFirst {
-                            it.id == alert.id
-                        }
-
-                        if (index >= 0) {
-                            updatedAlerts[index] =
-                                alert.copy(isActive = false)
-                        }
-                    }
+                    AlertDirection.BELOW ->
+                        current.price <= alert.targetPrice
                 }
 
-                AlertStorage.save(applicationContext, updatedAlerts)
-                Result.success()
+                if (triggered) {
+                    showAlert(
+                        alert.name,
+                        alert.targetPrice,
+                        current.price
+                    )
 
-            } catch (e: Exception) {
-                Result.retry()
+                    alerts[index] = alert.copy(isActive = false)
+                    changed = true
+                }
             }
+
+            if (changed) {
+                AlertStorage.save(applicationContext, alerts)
+            }
+
+            Result.success()
+        } catch (e: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun showAlert(
+        name: String,
+        targetPrice: Double,
+        currentPrice: Double
+    ) {
+        val manager = applicationContext.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        val channelId = "zang_bazar_alerts"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val soundUri = RingtoneManager.getDefaultUri(
+                RingtoneManager.TYPE_ALARM
+            )
+
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+
+            val channel = NotificationChannel(
+                channelId,
+                "هشدار قیمت زنگ بازار",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "اعلان و صدای هشدار رسیدن قیمت"
+                setSound(soundUri, audioAttributes)
+                enableVibration(true)
+            }
+
+            manager.createNotificationChannel(channel)
         }
 
-    private fun showNotification(
-        name: String,
-        symbol: String,
-        currentPrice: Double,
-        targetPrice: Double,
-        direction: AlertDirection
-    ) {
         if (
             Build.VERSION.SDK_INT >= 33 &&
-            applicationContext.checkSelfPermission(
+            ContextCompat.checkSelfPermission(
+                applicationContext,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
 
-        val manager = applicationContext.getSystemService(
-            Context.NOTIFICATION_SERVICE
-        ) as NotificationManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "هشدارهای زنگ بازار",
-                NotificationManager.IMPORTANCE_HIGH
+        val notification = NotificationCompat.Builder(
+            applicationContext,
+            channelId
+        )
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("🔔 هشدار قیمت: $name")
+            .setContentText(
+                "قیمت فعلی: ${currentPrice.toLong()} تومان"
             )
-            manager.createNotificationChannel(channel)
-        }
-
-        val directionText = when (direction) {
-            AlertDirection.ABOVE -> "بالاتر از"
-            AlertDirection.BELOW -> "پایین‌تر از"
-        }
-
-        val notification = if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-        ) {
-            Notification.Builder(applicationContext, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("هشدار قیمت $name")
-                .setContentText(
-                    "$symbol به $currentPrice دلار رسید؛ هدف $directionText $targetPrice بود."
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "قیمت هدف: ${targetPrice.toLong()} تومان\n" +
+                    "قیمت فعلی: ${currentPrice.toLong()} تومان"
                 )
-                .setStyle(
-                    Notification.BigTextStyle().bigText(
-                        "$name ($symbol)\nقیمت فعلی: $currentPrice دلار\nقیمت هدف: $targetPrice دلار"
-                    )
-                )
-                .setAutoCancel(true)
-                .build()
-        } else {
-            Notification.Builder(applicationContext)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("هشدار قیمت $name")
-                .setContentText(
-                    "$symbol به $currentPrice دلار رسید."
-                )
-                .setAutoCancel(true)
-                .build()
-        }
+            )
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setAutoCancel(true)
+            .build()
 
         manager.notify(
-            (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+            System.currentTimeMillis().toInt(),
             notification
         )
     }
