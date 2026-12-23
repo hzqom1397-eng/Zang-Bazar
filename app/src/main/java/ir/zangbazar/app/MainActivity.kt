@@ -1,88 +1,80 @@
 
 package ir.zangbazar.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.graphics.Color
 import android.view.Gravity
-import android.view.ViewGroup
-import android.widget.*
-import java.text.DecimalFormat
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
-    private val gold = Color.rgb(230, 180, 65)
-    private val backgroundColor = Color.rgb(14, 22, 38)
     private val executor = Executors.newSingleThreadExecutor()
     private val priceViews = mutableMapOf<String, TextView>()
-
-    private lateinit var statusView: TextView
-    private lateinit var refreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
+        requestNotificationPermission()
+        createScreen()
+        loadPrices()
+    }
+
+    private fun requestNotificationPermission() {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                100
+            )
+        }
+    }
+
+    private fun createScreen() {
+        val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 35, 24, 24)
-            setBackgroundColor(backgroundColor)
+            gravity = Gravity.CENTER
+            setPadding(24, 30, 24, 30)
+            setBackgroundColor(0xFF101B35.toInt())
         }
 
         val title = TextView(this).apply {
             text = "زنگ بازار"
             textSize = 30f
-            setTextColor(gold)
+            setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(this).apply {
-            text = "هشدار هوشمند بازارهای جهانی"
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-        }
+        layout.addView(title)
 
-        root.addView(title)
-        root.addView(subtitle)
+        addPriceCard(layout, "بیت‌کوین", "BTC")
+        addPriceCard(layout, "اتریوم", "ETH")
+        addPriceCard(layout, "انس جهانی طلا", "XAU")
 
-        addSpace(root, 25)
-
-        addPriceCard(root, "بیت‌کوین", "BTC / USD")
-        addPriceCard(root, "اتریوم", "ETH / USD")
-        addPriceCard(root, "انس جهانی طلا", "XAU / USD")
-
-        addSpace(root, 15)
-
-        statusView = TextView(this).apply {
-            text = "آماده دریافت قیمت"
-            textSize = 14f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-        }
-        root.addView(statusView)
-
-        refreshButton = Button(this).apply {
+        val refreshButton = Button(this).apply {
             text = "به‌روزرسانی قیمت‌ها"
-            textSize = 17f
             setOnClickListener { loadPrices() }
         }
 
-        root.addView(
-            refreshButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                60
-            )
-        )
-
-        addSpace(root, 12)
+        layout.addView(refreshButton)
 
         val alertButton = Button(this).apply {
             text = "مدیریت هشدارهای قیمت"
-            textSize = 17f
             setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, AlertActivity::class.java)
@@ -90,100 +82,59 @@ class MainActivity : Activity() {
             }
         }
 
-        root.addView(
-            alertButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                60
-            )
-        )
+        layout.addView(alertButton)
 
-        setContentView(root)
-        loadPrices()
+        setContentView(layout)
     }
 
     private fun addPriceCard(
-        root: LinearLayout,
+        layout: LinearLayout,
         name: String,
         symbol: String
     ) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 16, 18, 16)
-            setBackgroundColor(Color.rgb(29, 42, 62))
-        }
-
-        val nameView = TextView(this).apply {
-            text = name
+        val text = TextView(this).apply {
+            text = "$name\nدر حال دریافت قیمت..."
             textSize = 19f
-            setTextColor(gold)
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(10, 22, 10, 22)
         }
 
-        val symbolView = TextView(this).apply {
-            text = symbol
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-        }
-
-        val priceView = TextView(this).apply {
-            text = "در انتظار دریافت قیمت..."
-            textSize = 19f
-            setTextColor(Color.WHITE)
-        }
-
-        priceViews[symbol.substringBefore(" ")] = priceView
-
-        card.addView(nameView)
-        card.addView(symbolView)
-        card.addView(priceView)
-
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        params.bottomMargin = 14
-
-        root.addView(card, params)
+        priceViews[symbol] = text
+        layout.addView(text)
     }
 
     private fun loadPrices() {
-        refreshButton.isEnabled = false
-        statusView.text = "در حال دریافت قیمت‌ها..."
+        Toast.makeText(
+            this,
+            "در حال دریافت قیمت‌ها...",
+            Toast.LENGTH_SHORT
+        ).show()
 
         executor.execute {
             try {
                 val prices = MarketRepository.getPrices()
 
                 runOnUiThread {
-                    val formatter = DecimalFormat("#,##0.00")
-
-                    for (item in prices) {
-                        priceViews[item.symbol]?.text =
-                            "$" + formatter.format(item.price)
+                    prices.forEach { price ->
+                        priceViews[price.symbol]?.text =
+                            "${price.name}\n${price.price} دلار"
                     }
-
-                    statusView.text = "قیمت‌ها با موفقیت دریافت شدند"
-                    refreshButton.isEnabled = true
                 }
-
             } catch (e: Exception) {
                 runOnUiThread {
-                    statusView.text = "دریافت قیمت ناموفق بود؛ اینترنت را بررسی کنید."
-                    refreshButton.isEnabled = true
+                    Toast.makeText(
+                        this,
+                        "خطا در دریافت قیمت؛ اینترنت را بررسی کن",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
     }
 
-    private fun addSpace(root: LinearLayout, height: Int) {
-        root.addView(
-            Space(this),
-            LinearLayout.LayoutParams(1, height)
-        )
-    }
-
     override fun onDestroy() {
-        executor.shutdownNow()
         super.onDestroy()
+        executor.shutdown()
     }
 }
