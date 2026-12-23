@@ -12,11 +12,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Generate permanent signing key
+      - name: Generate signing key
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
           test -n "$KEYSTORE_PASSWORD"
 
           keytool -genkeypair \
@@ -31,10 +31,15 @@ jobs:
 
           base64 -w 0 zang-bazar-release.jks > KEYSTORE_BASE64.txt
 
-      - name: Upload signing key data
+          base64 --decode KEYSTORE_BASE64.txt > verify.jks
+          keytool -list \
+            -keystore verify.jks \
+            -alias zangbazar \
+            -storepass "$KEYSTORE_PASSWORD"
+
+      - name: Upload key data
         uses: actions/upload-artifact@v4
         with:
           name: Zang-Bazar-Permanent-Key
           path: KEYSTORE_BASE64.txt
           retention-days: 1
-          if-no-files-found: error
