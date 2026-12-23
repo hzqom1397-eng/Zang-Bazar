@@ -6,170 +6,228 @@ import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
-import android.view.ViewGroup
+import android.text.InputType
 
 class AlertActivity : Activity() {
 
-    private val alerts = mutableListOf<PriceAlert>()
+    private val assets = listOf(
+        "بیت‌کوین (BTC)" to "BTC",
+        "اتریوم (ETH)" to "ETH",
+        "گرام (GRAM)" to "GRAM",
+        "تتر (USDT)" to "USDT",
+        "انس طلا (XAU)" to "XAU",
+        "انس نقره (XAG)" to "XAG"
+    )
+
     private lateinit var listLayout: LinearLayout
-    private lateinit var symbolSpinner: Spinner
+    private lateinit var assetSpinner: Spinner
     private lateinit var directionSpinner: Spinner
     private lateinit var priceInput: EditText
 
-    private val names = listOf(
-        "بیت‌کوین",
-        "اتریوم",
-        "انس جهانی طلا"
-    )
-
-    private val symbols = listOf("BTC", "ETH", "XAU")
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createScreen()
+        refreshAlerts()
+    }
 
-        alerts.addAll(AlertStorage.load(this))
-
+    private fun createScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 28, 22, 22)
-            setBackgroundColor(Color.rgb(14, 22, 38))
+            setPadding(20, 25, 20, 20)
+            setBackgroundColor(Color.rgb(15, 16, 18))
         }
 
         val title = TextView(this).apply {
             text = "مدیریت هشدارهای قیمت"
             textSize = 24f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(230, 180, 65))
+            setTextColor(Color.WHITE)
         }
 
         root.addView(title)
 
-        symbolSpinner = Spinner(this)
-        symbolSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            names
-        )
+        val assetNames = assets.map { it.first }
 
-        root.addView(symbolSpinner)
+        assetSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@AlertActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                assetNames
+            )
+        }
+
+        root.addView(label("انتخاب دارایی"))
+        root.addView(assetSpinner)
+
+        directionSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@AlertActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("وقتی قیمت بالاتر رفت", "وقتی قیمت پایین‌تر آمد")
+            )
+        }
+
+        root.addView(label("نوع هشدار"))
+        root.addView(directionSpinner)
 
         priceInput = EditText(this).apply {
-            hint = "قیمت هدف به دلار"
-            inputType = 8194
+            hint = "قیمت هدف به تومان"
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
         }
 
+        root.addView(label("قیمت هدف"))
         root.addView(priceInput)
 
-        directionSpinner = Spinner(this)
-        directionSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf("وقتی قیمت بالاتر رفت", "وقتی قیمت پایین‌تر آمد")
-        )
-
-        root.addView(directionSpinner)
-
         val saveButton = Button(this).apply {
-            text = "ذخیره هشدار"
-            setOnClickListener {
-                saveAlert()
-            }
+            text = "ثبت هشدار"
+            setOnClickListener { saveAlert() }
         }
 
         root.addView(saveButton)
 
-        val listTitle = TextView(this).apply {
+        val heading = TextView(this).apply {
             text = "هشدارهای ثبت‌شده"
-            textSize = 19f
+            textSize = 20f
             setTextColor(Color.WHITE)
+            setPadding(0, 25, 0, 12)
         }
 
-        root.addView(listTitle)
+        root.addView(heading)
 
+        val scroll = ScrollView(this)
         listLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
+        scroll.addView(listLayout)
+
         root.addView(
-            listLayout,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            scroll,
+            LinearLayout.LayoutParams( -1, 0, 1f)
         )
 
         setContentView(root)
-        refreshList()
+    }
+
+    private fun label(value: String): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 15, 0, 5)
+        }
     }
 
     private fun saveAlert() {
-        val price = priceInput.text.toString().trim().toDoubleOrNull()
+        val target = priceInput.text.toString().toDoubleOrNull()
 
-        if (price == null || price <= 0) {
-            Toast.makeText(this, "قیمت معتبر وارد کنید", Toast.LENGTH_SHORT).show()
+        if (target == null || target <= 0) {
+            Toast.makeText(
+                this,
+                "قیمت هدف را درست وارد کن",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
-        val index = symbolSpinner.selectedItemPosition
-        val direction = if (directionSpinner.selectedItemPosition == 0) {
-            AlertDirection.ABOVE
-        } else {
-            AlertDirection.BELOW
-        }
+        val selectedAsset = assets[assetSpinner.selectedItemPosition]
 
-        val alert = PriceAlert(
-            id = System.currentTimeMillis(),
-            symbol = symbols[index],
-            name = names[index],
-            targetPrice = price,
-            direction = direction
+        val direction =
+            if (directionSpinner.selectedItemPosition == 0)
+                AlertDirection.ABOVE
+            else
+                AlertDirection.BELOW
+
+        val alerts = AlertStorage.load(this).toMutableList()
+
+        alerts.add(
+            PriceAlert(
+                id = System.currentTimeMillis(),
+                symbol = selectedAsset.second,
+                name = selectedAsset.first,
+                targetPrice = target,
+                direction = direction,
+                isActive = true
+            )
         )
 
-        alerts.add(alert)
         AlertStorage.save(this, alerts)
 
         priceInput.text.clear()
-        refreshList()
+        refreshAlerts()
 
-        Toast.makeText(this, "هشدار ذخیره شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            "هشدار با موفقیت ثبت شد",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
-    private fun refreshList() {
+    private fun refreshAlerts() {
         listLayout.removeAllViews()
 
+        val alerts = AlertStorage.load(this)
+
+        if (alerts.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "هنوز هشداری ثبت نشده است"
+                setTextColor(Color.LTGRAY)
+                gravity = Gravity.CENTER
+                setPadding(10, 25, 10, 25)
+            }
+            listLayout.addView(empty)
+            return
+        }
+
         alerts.forEach { alert ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(5, 10, 5, 10)
+
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 12, 12, 12)
+                setBackgroundColor(Color.rgb(30, 32, 36))
             }
 
-            val text = TextView(this).apply {
-                val direction = if (alert.direction == AlertDirection.ABOVE) "بالاتر از" else "پایین‌تر از"
-                this.text = "${alert.name} | $direction ${alert.targetPrice} دلار"
-                textSize = 14f
+            val directionText =
+                if (alert.direction == AlertDirection.ABOVE)
+                    "بالاتر از"
+                else
+                    "پایین‌تر از"
+
+            val info = TextView(this).apply {
+                text = "${alert.name}\n" +
+                    "قیمت هدف: ${alert.targetPrice} تومان\n" +
+                    "شرط: $directionText\n" +
+                    if (alert.isActive) "وضعیت: فعال" else "وضعیت: انجام‌شده"
+
+                textSize = 15f
                 setTextColor(Color.WHITE)
             }
 
-            val delete = Button(this).apply {
-                this.text = "حذف"
+            item.addView(info)
+
+            val deleteButton = Button(this).apply {
+                text = "حذف هشدار"
                 setOnClickListener {
-                    alerts.removeAll { it.id == alert.id }
-                    AlertStorage.save(this@AlertActivity, alerts)
-                    refreshList()
+                    val updated = AlertStorage.load(this@AlertActivity)
+                        .filterNot { it.id == alert.id }
+
+                    AlertStorage.save(this@AlertActivity, updated)
+                    refreshAlerts()
                 }
             }
 
-            row.addView(
-                text,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            row.addView(delete)
+            item.addView(deleteButton)
+            listLayout.addView(item)
 
-            listLayout.addView(row)
+            val divider = TextView(this).apply {
+                setBackgroundColor(Color.DKGRAY)
+                height = 1
+            }
+
+            listLayout.addView(divider)
         }
     }
 }
