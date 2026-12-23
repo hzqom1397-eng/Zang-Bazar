@@ -16,17 +16,34 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class PriceMonitorService : Service() {
 
     private val serviceScope =
         CoroutineScope(Dispatchers.IO + Job())
 
+    private val notificationId = 1001
+    private val channelId = "price_monitor_service"
+
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(1001, createNotification())
+        startForeground(
+            notificationId,
+            createNotification("در حال شروع پایش قیمت‌ها...")
+        )
         startMonitoring()
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        return START_STICKY
     }
 
     private fun startMonitoring() {
@@ -34,6 +51,7 @@ class PriceMonitorService : Service() {
             while (isActive) {
                 try {
                     val prices = MarketRepository.getPrices()
+
                     val alerts = AlertStorage.load(this@PriceMonitorService)
                         .toMutableList()
 
@@ -68,11 +86,27 @@ class PriceMonitorService : Service() {
                     }
 
                     if (changed) {
-                        AlertStorage.save(this@PriceMonitorService, alerts)
+                        AlertStorage.save(
+                            this@PriceMonitorService,
+                            alerts
+                        )
                     }
 
-                } catch (_: Exception) {
-                    // در نوبت بعد دوباره تلاش می‌کند.
+                    val time = SimpleDateFormat(
+                        "HH:mm:ss",
+                        Locale("fa", "IR")
+                    ).format(Date())
+
+                    updateNotification(
+                        "آخرین بررسی موفق: $time\n" +
+                        "تعداد دارایی‌های دریافت‌شده: ${prices.size}"
+                    )
+
+                } catch (e: Exception) {
+                    updateNotification(
+                        "خطا در بررسی قیمت‌ها: " +
+                        (e.message ?: "خطای نامشخص")
+                    )
                 }
 
                 delay(5 * 60 * 1000L)
@@ -83,25 +117,39 @@ class PriceMonitorService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                "price_monitor_service",
+                channelId,
                 "سرویس پایش قیمت",
                 NotificationManager.IMPORTANCE_LOW
-            )
+            ).apply {
+                description = "وضعیت بررسی خودکار قیمت‌ها"
+            }
+
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
     }
 
-    private fun createNotification(): Notification {
-        return NotificationCompat.Builder(
-            this,
-            "price_monitor_service"
-        )
+    private fun createNotification(status: String): Notification {
+        return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("زنگ بازار فعال است")
-            .setContentText("بررسی قیمت‌ها هر ۵ دقیقه انجام می‌شود")
+            .setContentText(status)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(status)
+            )
             .setOngoing(true)
             .build()
+    }
+
+    private fun updateNotification(status: String) {
+        val manager = getSystemService(
+            NotificationManager::class.java
+        )
+
+        manager.notify(
+            notificationId,
+            createNotification(status)
+        )
     }
 
     override fun onDestroy() {
