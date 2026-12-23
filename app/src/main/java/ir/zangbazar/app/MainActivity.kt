@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +22,8 @@ import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -32,6 +35,8 @@ class MainActivity : Activity() {
     private val priceRows = mutableMapOf<String, TextView>()
     private val changeRows = mutableMapOf<String, TextView>()
 
+    private lateinit var lastUpdateText: TextView
+
     private val assets = listOf(
         Triple("BTC", "بیت‌کوین", "₿"),
         Triple("ETH", "اتریوم", "◆"),
@@ -40,6 +45,12 @@ class MainActivity : Activity() {
         Triple("XAU", "انس جهانی طلا", "Au"),
         Triple("XAG", "انس جهانی نقره", "Ag")
     )
+
+    private val backgroundColor = Color.rgb(5, 38, 30)
+    private val cardColor = Color.rgb(11, 58, 45)
+    private val goldColor = Color.rgb(224, 186, 91)
+    private val lightGold = Color.rgb(255, 226, 155)
+    private val whiteColor = Color.rgb(250, 247, 235)
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -50,7 +61,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         createScreen()
         requestNotificationPermission()
     }
@@ -65,6 +75,10 @@ class MainActivity : Activity() {
     override fun onPause() {
         handler.removeCallbacks(refreshRunnable)
         super.onPause()
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     private fun requestNotificationPermission() {
@@ -86,10 +100,7 @@ class MainActivity : Activity() {
     }
 
     private fun startPriceService() {
-        val serviceIntent = Intent(
-            this,
-            PriceMonitorService::class.java
-        )
+        val serviceIntent = Intent(this, PriceMonitorService::class.java)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -133,189 +144,234 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun roundedBackground(
+        color: Int,
+        strokeColor: Int = Color.TRANSPARENT
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(18).toFloat()
+            if (strokeColor != Color.TRANSPARENT) {
+                setStroke(dp(1), strokeColor)
+            }
+        }
+    }
+
     private fun createScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(15, 16, 18))
+            setBackgroundColor(backgroundColor)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
         val header = TextView(this).apply {
             text = "زنگ بازار"
-            textSize = 27f
+            textSize = 30f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(15, 25, 15, 18)
+            setTextColor(goldColor)
+            setPadding(0, dp(12), 0, dp(5))
         }
-
         root.addView(header)
 
         val subtitle = TextView(this).apply {
-            text = "قیمت لحظه‌ای بازار"
-            textSize = 15f
+            text = "پایش هوشمند قیمت‌های بازار"
+            textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
-            setPadding(10, 0, 10, 22)
+            setTextColor(lightGold)
+            setPadding(0, dp(2), 0, dp(12))
         }
-
         root.addView(subtitle)
 
-        val columns = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(15, 12, 15, 12)
+        val separator = View(this).apply {
+            setBackgroundColor(goldColor)
+        }
+        root.addView(
+            separator,
+            LinearLayout.LayoutParams(-1, dp(1))
+        )
+
+        val sectionTitle = TextView(this).apply {
+            text = "قیمت لحظه‌ای دارایی‌ها"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(whiteColor)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(15), 0, dp(10))
+        }
+        root.addView(sectionTitle)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
         }
 
-        columns.addView(columnText("دارایی", 1f))
-        columns.addView(columnText("قیمت (تومان)", 1.4f))
-        columns.addView(columnText("تغییر ۲۴ ساعته", 1f))
-
-        root.addView(columns)
-        addDivider(root)
-
-        val scroll = ScrollView(this)
-        val list = LinearLayout(this).apply {
+        val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        assets.forEach { asset ->
+        assets.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(12, 18, 12, 18)
-                setBackgroundColor(Color.rgb(15, 16, 18))
-                isClickable = true
-                isFocusable = true
-
-                setOnClickListener {
-                    startActivity(
-                        Intent(
-                            this@MainActivity,
-                            AlertActivity::class.java
-                        )
-                    )
-                }
             }
 
-            val nameBox = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
+            pair.forEach { asset ->
+                row.addView(
+                    createAssetCard(asset),
+                    LinearLayout.LayoutParams(
+                        0,
+                        dp(150),
+                        1f
+                    ).apply {
+                        setMargins(dp(4), dp(5), dp(4), dp(5))
+                    }
+                )
             }
 
-            val name = TextView(this).apply {
-                text = "${asset.third}  ${asset.second}"
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+            if (pair.size == 1) {
+                row.addView(
+                    View(this),
+                    LinearLayout.LayoutParams(0, dp(150), 1f)
+                )
             }
 
-            val symbol = TextView(this).apply {
-                text = asset.first
-                textSize = 12f
-                setTextColor(Color.LTGRAY)
-            }
-
-            nameBox.addView(name)
-            nameBox.addView(symbol)
-
-            row.addView(
-                nameBox,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-
-            val price = TextView(this).apply {
-                text = "در انتظار قیمت"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-            }
-
-            priceRows[asset.first] = price
-
-            row.addView(
-                price,
-                LinearLayout.LayoutParams(0, -2, 1.4f)
-            )
-
-            val change = TextView(this).apply {
-                text = "--"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(Color.LTGRAY)
-            }
-
-            changeRows[asset.first] = change
-
-            row.addView(
-                change,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-
-            list.addView(row)
-            addDivider(list)
+            grid.addView(row)
         }
 
-        scroll.addView(list)
+        scroll.addView(grid)
 
         root.addView(
             scroll,
             LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
-        val refresh = Button(this).apply {
-            text = "به‌روزرسانی قیمت‌ها"
-            setOnClickListener { loadPrices(true) }
+        lastUpdateText = TextView(this).apply {
+            text = "آخرین به‌روزرسانی: در انتظار دریافت قیمت"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(lightGold)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        root.addView(lastUpdateText)
+
+        val refresh = createGoldButton("⟳   به‌روزرسانی قیمت‌ها") {
+            loadPrices(true)
         }
 
-        root.addView(refresh)
-
-        val alerts = Button(this).apply {
-            text = "مدیریت هشدارهای قیمت"
-            setOnClickListener {
-                startActivity(
-                    Intent(
-                        this@MainActivity,
-                        AlertActivity::class.java
-                    )
-                )
+        root.addView(
+            refresh,
+            LinearLayout.LayoutParams(-1, dp(50)).apply {
+                setMargins(0, dp(4), 0, dp(7))
             }
+        )
+
+        val alerts = createGoldButton("🔔   مدیریت هشدارهای قیمت") {
+            startActivity(
+                Intent(this, AlertActivity::class.java)
+            )
         }
 
-        root.addView(alerts)
+        root.addView(
+            alerts,
+            LinearLayout.LayoutParams(-1, dp(50)).apply {
+                setMargins(0, 0, 0, dp(4))
+            }
+        )
 
         setContentView(root)
     }
 
-    private fun columnText(
-        value: String,
-        weight: Float
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = 12f
+    private fun createAssetCard(
+        asset: Triple<String, String, String>
+    ): LinearLayout {
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
-            layoutParams = LinearLayout.LayoutParams(
-                0, -2, weight
-            )
+            setPadding(dp(7), dp(8), dp(7), dp(8))
+            background = roundedBackground(cardColor, goldColor)
+            isClickable = true
+            isFocusable = true
+
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, AlertActivity::class.java)
+                )
+            }
         }
+
+        val icon = TextView(this).apply {
+            text = asset.third
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(goldColor)
+        }
+        card.addView(icon)
+
+        val name = TextView(this).apply {
+            text = asset.second
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(whiteColor)
+            setPadding(0, dp(3), 0, dp(2))
+        }
+        card.addView(name)
+
+        val symbol = TextView(this).apply {
+            text = asset.first
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(lightGold)
+        }
+        card.addView(symbol)
+
+        val price = TextView(this).apply {
+            text = "در انتظار قیمت"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(goldColor)
+            setPadding(0, dp(7), 0, dp(2))
+        }
+
+        priceRows[asset.first] = price
+        card.addView(price)
+
+        val change = TextView(this).apply {
+            text = "--"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(lightGold)
+        }
+
+        changeRows[asset.first] = change
+        card.addView(change)
+
+        return card
     }
 
-    private fun addDivider(parent: LinearLayout) {
-        val divider = View(this).apply {
-            setBackgroundColor(Color.rgb(43, 45, 49))
+    private fun createGoldButton(
+        title: String,
+        action: () -> Unit
+    ): Button {
+        return Button(this).apply {
+            text = title
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(Color.rgb(38, 40, 20))
+            background = roundedBackground(goldColor)
+            setOnClickListener { action() }
         }
-
-        parent.addView(
-            divider,
-            LinearLayout.LayoutParams(-1, 1)
-        )
     }
 
     private fun loadPrices(showMessage: Boolean) {
         if (showMessage) {
             Toast.makeText(
                 this,
-                "در حال دریافت قیمت‌ها...",
+                "در حال دریافت قیمت‌های واقعی بازار...",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -334,6 +390,7 @@ class MainActivity : Activity() {
                             formatter.format(item.price)
 
                         val change = changeRows[item.symbol]
+
                         change?.text = String.format(
                             Locale.US,
                             "%+.2f%%",
@@ -341,12 +398,21 @@ class MainActivity : Activity() {
                         )
 
                         change?.setTextColor(
-                            if (item.changePercent >= 0)
-                                Color.rgb(25, 170, 125)
-                            else
-                                Color.rgb(230, 65, 75)
+                            if (item.changePercent >= 0) {
+                                Color.rgb(90, 220, 155)
+                            } else {
+                                Color.rgb(255, 105, 105)
+                            }
                         )
                     }
+
+                    val time = SimpleDateFormat(
+                        "HH:mm:ss",
+                        Locale("fa", "IR")
+                    ).format(Date())
+
+                    lastUpdateText.text =
+                        "آخرین به‌روزرسانی موفق: $time"
                 }
 
             } catch (e: Exception) {
@@ -354,7 +420,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         Toast.makeText(
                             this,
-                            "خطا در دریافت قیمت‌ها",
+                            "خطا در دریافت قیمت‌ها؛ اتصال اینترنت را بررسی کن",
                             Toast.LENGTH_LONG
                         ).show()
                     }
