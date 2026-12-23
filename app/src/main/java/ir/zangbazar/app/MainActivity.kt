@@ -7,11 +7,17 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
+import java.util.concurrent.Executors
+import java.text.DecimalFormat
 
 class MainActivity : Activity() {
 
     private val gold = Color.rgb(230, 180, 65)
     private val backgroundColor = Color.rgb(14, 22, 38)
+    private val executor = Executors.newSingleThreadExecutor()
+    private val priceViews = mutableMapOf<String, TextView>()
+    private lateinit var statusView: TextView
+    private lateinit var refreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,28 +46,32 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(subtitle)
 
-        addSpace(root, 30)
-
-        addPriceCard(root, "بیت‌کوین", "BTC / USD", "در انتظار دریافت قیمت")
-        addPriceCard(root, "اتریوم", "ETH / USD", "در انتظار دریافت قیمت")
-        addPriceCard(root, "انس جهانی طلا", "XAU / USD", "در انتظار دریافت قیمت")
-
         addSpace(root, 25)
 
-        val alertButton = Button(this).apply {
-            text = "تنظیم هشدار قیمت"
-            textSize = 18f
+        addPriceCard(root, "بیت‌کوین", "BTC / USD")
+        addPriceCard(root, "اتریوم", "ETH / USD")
+        addPriceCard(root, "انس جهانی طلا", "XAU / USD")
+
+        addSpace(root, 15)
+
+        statusView = TextView(this).apply {
+            text = "آماده دریافت قیمت"
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+        }
+        root.addView(statusView)
+
+        refreshButton = Button(this).apply {
+            text = "به‌روزرسانی قیمت‌ها"
+            textSize = 17f
             setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    "بخش تنظیم هشدار در مرحله بعد تکمیل می‌شود",
-                    Toast.LENGTH_LONG
-                ).show()
+                loadPrices()
             }
         }
 
         root.addView(
-            alertButton,
+            refreshButton,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 60
@@ -69,13 +79,13 @@ class MainActivity : Activity() {
         )
 
         setContentView(root)
+        loadPrices()
     }
 
     private fun addPriceCard(
         root: LinearLayout,
         name: String,
-        symbol: String,
-        price: String
+        symbol: String
     ) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -96,10 +106,12 @@ class MainActivity : Activity() {
         }
 
         val priceView = TextView(this).apply {
-            text = price
-            textSize = 17f
+            text = "در انتظار دریافت قیمت..."
+            textSize = 19f
             setTextColor(Color.WHITE)
         }
+
+        priceViews[symbol.substringBefore(" ")] = priceView
 
         card.addView(nameView)
         card.addView(symbolView)
@@ -114,10 +126,45 @@ class MainActivity : Activity() {
         root.addView(card, params)
     }
 
+    private fun loadPrices() {
+        refreshButton.isEnabled = false
+        statusView.text = "در حال دریافت قیمت‌ها..."
+
+        executor.execute {
+            try {
+                val prices = MarketRepository.getPrices()
+
+                runOnUiThread {
+                    val formatter = DecimalFormat("#,##0.00")
+
+                    for (item in prices) {
+                        priceViews[item.symbol]?.text =
+                            "$" + formatter.format(item.price)
+                    }
+
+                    statusView.text = "آخرین دریافت قیمت با موفقیت انجام شد"
+                    refreshButton.isEnabled = true
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    statusView.text =
+                        "دریافت قیمت ناموفق بود؛ اینترنت را بررسی کنید."
+                    refreshButton.isEnabled = true
+                }
+            }
+        }
+    }
+
     private fun addSpace(root: LinearLayout, height: Int) {
         root.addView(
             Space(this),
             LinearLayout.LayoutParams(1, height)
         )
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
     }
 }
