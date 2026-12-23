@@ -1,0 +1,36 @@
+
+name: Generate Zang Bazar Signing Key
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Generate Keystore
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore zang-bazar-release.jks \
+            -alias zangbazar \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass ZangBazar2026Secure \
+            -keypass ZangBazar2026Secure \
+            -dname "CN=Zang Bazar, OU=App, O=Zang Bazar, L=Tehran, ST=Tehran, C=IR"
+
+      - name: Upload Signing Key
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zang-Bazar-Signing-Key
+          path: zang-bazar-release.jks
+          retention-days: 7
