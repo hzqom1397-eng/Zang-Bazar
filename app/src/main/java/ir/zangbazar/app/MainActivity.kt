@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -25,6 +27,8 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
+
     private val priceRows = mutableMapOf<String, TextView>()
     private val changeRows = mutableMapOf<String, TextView>()
 
@@ -37,12 +41,30 @@ class MainActivity : Activity() {
         Triple("XAG", "انس جهانی نقره", "Ag")
     )
 
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            loadPrices(false)
+            handler.postDelayed(this, 5 * 60 * 1000L)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         createScreen()
         requestNotificationPermission()
-        loadPrices()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadPrices(false)
+        handler.removeCallbacks(refreshRunnable)
+        handler.postDelayed(refreshRunnable, 5 * 60 * 1000L)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refreshRunnable)
+        super.onPause()
     }
 
     private fun requestNotificationPermission() {
@@ -241,7 +263,7 @@ class MainActivity : Activity() {
 
         val refresh = Button(this).apply {
             text = "به‌روزرسانی قیمت‌ها"
-            setOnClickListener { loadPrices() }
+            setOnClickListener { loadPrices(true) }
         }
 
         root.addView(refresh)
@@ -289,12 +311,14 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun loadPrices() {
-        Toast.makeText(
-            this,
-            "در حال دریافت قیمت‌ها...",
-            Toast.LENGTH_SHORT
-        ).show()
+    private fun loadPrices(showMessage: Boolean) {
+        if (showMessage) {
+            Toast.makeText(
+                this,
+                "در حال دریافت قیمت‌ها...",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
 
         executor.execute {
             try {
@@ -326,19 +350,22 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: Exception) {
-                runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        "خطا در دریافت قیمت‌ها",
-                        Toast.LENGTH_LONG
-                    ).show()
+                if (showMessage) {
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            "خطا در دریافت قیمت‌ها",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        handler.removeCallbacks(refreshRunnable)
         executor.shutdown()
+        super.onDestroy()
     }
 }
