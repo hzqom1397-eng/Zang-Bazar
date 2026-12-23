@@ -1,0 +1,44 @@
+
+name: Generate Zang Bazar Release Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Generate signing key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          test -n "$KEYSTORE_PASSWORD"
+          keytool -genkeypair \
+            -v \
+            -keystore zang-bazar-release.jks \
+            -alias zangbazar \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Zang Bazar, OU=App, O=Zang Bazar, L=Iran, C=IR"
+
+      - name: Upload signing key
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zang-Bazar-Release-Key
+          path: zang-bazar-release.jks
+          if-no-files-found: error
+          retention-days: 90
