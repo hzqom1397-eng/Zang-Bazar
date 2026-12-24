@@ -4,34 +4,32 @@ name: Check Zang Bazar Signing Key
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Check signing key
+      - name: Check signing certificate fingerprint
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
 
-          test -n "$KEYSTORE_BASE64"
-          test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" \
+            | tr -d '[:space:]' \
+            | base64 --decode > signing.jks
 
-          echo "$KEYSTORE_BASE64" | base64 --decode > zang-bazar-release.jks
-
-          test -s zang-bazar-release.jks
-
-          keytool -list \
-            -keystore zang-bazar-release.jks \
+          keytool -exportcert \
+            -keystore signing.jks \
+            -alias zangbazar \
             -storepass "$KEYSTORE_PASSWORD" \
-            -alias zangbazar
+            -file signing.cer
 
-          echo "Signing key is valid."
+          echo "SHA-256 certificate fingerprint:"
+          openssl x509 -inform DER -in signing.cer \
+            -noout -fingerprint -sha256
+
+          rm -f signing.jks signing.cer
