@@ -37,29 +37,41 @@ jobs:
       - name: Restore permanent signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
+
           test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+
           mkdir -p app
-          echo "$KEYSTORE_BASE64" | base64 --decode > app/zang-bazar-release.jks
+
+          printf '%s' "$KEYSTORE_BASE64" \
+            | tr -d '[:space:]' \
+            | base64 --decode > app/zang-bazar-release.jks
+
           test -s app/zang-bazar-release.jks
+
           keytool -list \
             -keystore app/zang-bazar-release.jks \
             -alias zangbazar \
-            -storepass "${{ secrets.KEYSTORE_PASSWORD }}"
+            -storepass "$KEYSTORE_PASSWORD"
 
       - name: Build signed APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
           gradle --no-daemon assembleRelease
 
       - name: Verify APK signature
         run: |
-          set -e
+          set -euo pipefail
+
           APK="app/build/outputs/apk/release/app-release.apk"
+
           test -s "$APK"
+
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
 
       - name: Upload APK
