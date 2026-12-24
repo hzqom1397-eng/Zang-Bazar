@@ -1,0 +1,60 @@
+
+name: Import Zang Bazar Source ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find and extract source ZIP
+        run: |
+          set -e
+
+          ZIP_FILE="Zang-Bazar-1.3-Source.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Source ZIP not found: $ZIP_FILE"
+            exit 1
+          fi
+
+          mkdir -p /tmp/zang-source
+          unzip -o "$ZIP_FILE" -d /tmp/zang-source
+
+          SOURCE_DIR="$(find /tmp/zang-source -type f -name 'settings.gradle.kts' -printf '%h\n' | head -n 1)"
+
+          if [ -z "$SOURCE_DIR" ]; then
+            echo "Android project root not found in ZIP"
+            exit 1
+          fi
+
+          echo "Source directory: $SOURCE_DIR"
+
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='Zang-Bazar-1.3-Source.zip' \
+            "$SOURCE_DIR/" ./
+
+          rm -f "$ZIP_FILE"
+
+      - name: Commit imported source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes detected."
+          else
+            git commit -m "Import Zang Bazar source version 1.3"
+            git push
+          fi
