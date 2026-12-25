@@ -1,4 +1,3 @@
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -33,10 +32,12 @@
             android:name=".MarketWidgetProvider"
             android:label="زنگ بازار - ویجت"
             android:icon="@drawable/ic_launcher_zang"
-            android:exported="true">
+            android:enabled="true"
+            android:exported="false">
 
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
 
             <meta-data
