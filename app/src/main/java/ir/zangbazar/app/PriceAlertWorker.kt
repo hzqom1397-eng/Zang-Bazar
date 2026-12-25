@@ -1,3 +1,4 @@
+
 package ir.zangbazar.app
 
 import android.content.Context
@@ -8,7 +9,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** تنها محل بررسی هشدارهاست؛ Mutex مانع اجرای هم‌زمان کار فوری و دوره‌ای می‌شود. */
 class PriceAlertWorker(
     context: Context,
     params: WorkerParameters
@@ -17,23 +17,44 @@ class PriceAlertWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             checkMutex.withLock {
+
                 val prices = MarketRepository.getPrices()
-                val alerts = AlertStorage.load(applicationContext).toMutableList()
+
+                // ارسال قیمت‌های دریافت‌شده به ویجت
+                MarketWidgetProvider.updateWidgets(
+                    applicationContext,
+                    prices
+                )
+
+                val alerts = AlertStorage
+                    .load(applicationContext)
+                    .toMutableList()
+
                 var changed = false
 
                 alerts.forEachIndexed { index, alert ->
-                    if (!alert.isActive) return@forEachIndexed
+
+                    if (!alert.isActive) {
+                        return@forEachIndexed
+                    }
 
                     val current = prices.firstOrNull {
-                        it.symbol.equals(alert.symbol, ignoreCase = true)
+                        it.symbol.equals(
+                            alert.symbol,
+                            ignoreCase = true
+                        )
                     } ?: return@forEachIndexed
 
                     val triggered = when (alert.direction) {
-                        AlertDirection.ABOVE -> current.price >= alert.targetPrice
-                        AlertDirection.BELOW -> current.price <= alert.targetPrice
+                        AlertDirection.ABOVE ->
+                            current.price >= alert.targetPrice
+
+                        AlertDirection.BELOW ->
+                            current.price <= alert.targetPrice
                     }
 
                     if (triggered) {
+
                         val posted = PriceAlertNotifier.show(
                             applicationContext,
                             alert.name,
@@ -41,19 +62,25 @@ class PriceAlertWorker(
                             current.price
                         )
 
-                        // فقط پس از ارسال موفق اعلان، هشدار غیرفعال می‌شود.
                         if (posted) {
-                            alerts[index] = alert.copy(isActive = false)
+                            alerts[index] = alert.copy(
+                                isActive = false
+                            )
                             changed = true
                         }
                     }
                 }
 
                 if (changed) {
-                    AlertStorage.save(applicationContext, alerts)
+                    AlertStorage.save(
+                        applicationContext,
+                        alerts
+                    )
                 }
             }
+
             Result.success()
+
         } catch (_: Exception) {
             Result.retry()
         }
