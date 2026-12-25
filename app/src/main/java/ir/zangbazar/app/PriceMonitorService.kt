@@ -109,7 +109,8 @@ class PriceMonitorService : Service() {
                     )
                 }
 
-                delay(5 * 60 * 1000L)
+                // بررسی مجدد هر ۳۰ دقیقه
+                delay(30 * 60 * 1000L)
             }
         }
     }
