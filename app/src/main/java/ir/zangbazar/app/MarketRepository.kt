@@ -4,6 +4,7 @@ package ir.zangbazar.app
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 data class MarketPrice(
     val name: String,
@@ -18,43 +19,67 @@ object MarketRepository {
     var silverError: String = "هنوز بررسی نشده"
 
     private fun request(urlString: String): String {
-        val connection = URL(urlString)
-            .openConnection() as HttpURLConnection
+        var currentUrl = urlString
+        val visited = mutableSetOf<String>()
 
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 20000
-        connection.readTimeout = 20000
-        connection.instanceFollowRedirects = true
-
-        connection.setRequestProperty(
-            "User-Agent",
-            "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
-        )
-
-        connection.setRequestProperty(
-            "Accept",
-            "text/html,application/json,*/*"
-        )
-
-        connection.setRequestProperty(
-            "Accept-Language",
-            "fa-IR,fa;q=0.9,en;q=0.8"
-        )
-
-        try {
-            val code = connection.responseCode
-
-            if (code != 200) {
-                throw Exception("HTTP $code")
+        repeat(8) {
+            if (!visited.add(currentUrl.lowercase(Locale.ROOT))) {
+                throw Exception("حلقه تغییر مسیر سایت شناسایی شد")
             }
 
-            return connection.inputStream
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
+            val connection = URL(currentUrl)
+                .openConnection() as HttpURLConnection
 
-        } finally {
-            connection.disconnect()
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 20000
+            connection.readTimeout = 20000
+
+            // تغییر مسیر را خودمان کنترل می‌کنیم.
+            connection.instanceFollowRedirects = false
+
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+            )
+
+            connection.setRequestProperty(
+                "Accept",
+                "text/html,application/json,*/*"
+            )
+
+            connection.setRequestProperty(
+                "Accept-Language",
+                "fa-IR,fa;q=0.9,en;q=0.8"
+            )
+
+            try {
+                val code = connection.responseCode
+
+                if (code == 301 || code == 302 ||
+                    code == 303 || code == 307 ||
+                    code == 308
+                ) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw Exception("آدرس انتقال سایت خالی است")
+
+                    currentUrl = URL(URL(currentUrl), location).toString()
+                    return@repeat
+                }
+
+                if (code != 200) {
+                    throw Exception("خطای HTTP: $code")
+                }
+
+                return connection.inputStream
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+
+            } finally {
+                connection.disconnect()
+            }
         }
+
+        throw Exception("تعداد تغییر مسیرهای سایت بیش از حد مجاز است")
     }
 
     private fun normalizeDigits(value: String): String {
@@ -73,8 +98,14 @@ object MarketRepository {
 
     private fun cleanHtml(html: String): String {
         return html
-            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+            .replace(
+                Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE),
+                " "
+            )
+            .replace(
+                Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE),
+                " "
+            )
             .replace(Regex("<[^>]*>"), " ")
             .replace("&nbsp;", " ")
             .replace("&#160;", " ")
@@ -89,8 +120,12 @@ object MarketRepository {
         val normalized = normalizeDigits(text)
 
         val patterns = listOf(
-            Regex("""قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""),
-            Regex("""قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان""")
+            Regex(
+                """قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""
+            ),
+            Regex(
+                """قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
+            )
         )
 
         for (pattern in patterns) {
@@ -107,13 +142,11 @@ object MarketRepository {
             }
         }
 
-        throw Exception(
-            "صفحه دریافت شد اما قالب قیمت پیدا نشد"
-        )
+        throw Exception("قیمت در متن صفحه پیدا نشد")
     }
 
     private fun getSilverPrice(): Double {
-        silverError = "در حال دریافت از سایت"
+        silverError = "در حال دریافت قیمت"
 
         try {
             val html = request(
@@ -129,7 +162,6 @@ object MarketRepository {
         } catch (e: Exception) {
             silverError =
                 "${e.javaClass.simpleName}: ${e.message ?: "خطای نامشخص"}"
-
             throw e
         }
     }
@@ -208,8 +240,8 @@ object MarketRepository {
 
             silverError = "قیمت با موفقیت دریافت شد"
 
-        } catch (e: Exception) {
-            // خطا در silverError نگهداری می‌شود.
+        } catch (_: Exception) {
+            // علت خطا در silverError باقی می‌ماند.
         }
 
         return result
