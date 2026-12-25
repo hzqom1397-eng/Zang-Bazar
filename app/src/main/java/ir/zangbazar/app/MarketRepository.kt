@@ -14,6 +14,9 @@ data class MarketPrice(
 
 object MarketRepository {
 
+    @Volatile
+    var silverError: String = "هنوز بررسی نشده"
+
     private fun request(urlString: String): String {
         val connection = URL(urlString)
             .openConnection() as HttpURLConnection
@@ -39,8 +42,10 @@ object MarketRepository {
         )
 
         try {
-            if (connection.responseCode != 200) {
-                throw Exception("خطا در دریافت اطلاعات")
+            val code = connection.responseCode
+
+            if (code != 200) {
+                throw Exception("HTTP $code")
             }
 
             return connection.inputStream
@@ -68,14 +73,8 @@ object MarketRepository {
 
     private fun cleanHtml(html: String): String {
         return html
-            .replace(
-                Regex("<script[^>]*>[\\s\\S]*?</script>"),
-                " "
-            )
-            .replace(
-                Regex("<style[^>]*>[\\s\\S]*?</style>"),
-                " "
-            )
+            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<[^>]*>"), " ")
             .replace("&nbsp;", " ")
             .replace("&#160;", " ")
@@ -90,12 +89,8 @@ object MarketRepository {
         val normalized = normalizeDigits(text)
 
         val patterns = listOf(
-            Regex(
-                """قیمت\s*نقره[\s\S]{0,60}?([0-9][0-9,٬٫.]*)\s*تومان"""
-            ),
-            Regex(
-                """قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
-            )
+            Regex("""قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""),
+            Regex("""قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان""")
         )
 
         for (pattern in patterns) {
@@ -112,15 +107,31 @@ object MarketRepository {
             }
         }
 
-        throw Exception("قیمت نقره در سایت پیدا نشد")
+        throw Exception(
+            "صفحه دریافت شد اما قالب قیمت پیدا نشد"
+        )
     }
 
     private fun getSilverPrice(): Double {
-        val html = request(
-            "https://noghresea.ir/silver-price"
-        )
+        silverError = "در حال دریافت از سایت"
 
-        return extractSilverPrice(cleanHtml(html))
+        try {
+            val html = request(
+                "https://noghresea.ir/silver-price"
+            )
+
+            if (html.isBlank()) {
+                throw Exception("پاسخ سایت خالی است")
+            }
+
+            return extractSilverPrice(cleanHtml(html))
+
+        } catch (e: Exception) {
+            silverError =
+                "${e.javaClass.simpleName}: ${e.message ?: "خطای نامشخص"}"
+
+            throw e
+        }
     }
 
     fun getPrices(): List<MarketPrice> {
@@ -148,8 +159,7 @@ object MarketRepository {
                     symbol = symbol,
                     price = item.getString("latest").toDouble() / 10.0,
                     changePercent = item.optString(
-                        "dayChange",
-                        "0"
+                        "dayChange", "0"
                     ).toDoubleOrNull() ?: 0.0
                 )
             )
@@ -166,21 +176,16 @@ object MarketRepository {
             ?.div(10.0)
             ?: throw Exception("قیمت تتر دریافت نشد")
 
-        fun addMetal(
-            symbol: String,
-            name: String
-        ) {
+        fun addMetal(symbol: String, name: String) {
             val metal = JSONObject(
                 request("https://api.gold-api.com/price/$symbol")
             )
-
-            val usdPrice = metal.getDouble("price")
 
             result.add(
                 MarketPrice(
                     name = name,
                     symbol = symbol,
-                    price = usdPrice * usdt,
+                    price = metal.getDouble("price") * usdt,
                     changePercent = metal.optDouble("chp", 0.0)
                 )
             )
@@ -200,8 +205,11 @@ object MarketRepository {
                     changePercent = 0.0
                 )
             )
-        } catch (_: Exception) {
-            // خطای نقره‌سی نباید مانع نمایش سایر قیمت‌ها شود.
+
+            silverError = "قیمت با موفقیت دریافت شد"
+
+        } catch (e: Exception) {
+            // خطا در silverError نگهداری می‌شود.
         }
 
         return result
