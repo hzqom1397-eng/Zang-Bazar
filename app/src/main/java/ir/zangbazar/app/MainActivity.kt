@@ -43,7 +43,8 @@ class MainActivity : Activity() {
         Triple("GRAM", "گرام", "💎"),
         Triple("USDT", "تتر", "₮"),
         Triple("XAU", "انس جهانی طلا", "Au"),
-        Triple("XAG", "انس جهانی نقره", "Ag")
+        Triple("XAG", "انس جهانی نقره", "Ag"),
+        Triple("NOGHRESEA", "نقره‌سی هر گرم", "Ag")
     )
 
     private val backgroundColor = Color.rgb(5, 38, 30)
@@ -55,7 +56,7 @@ class MainActivity : Activity() {
     private val refreshRunnable = object : Runnable {
         override fun run() {
             loadPrices(false)
-            handler.postDelayed(this, 5 * 60 * 1000L)
+            handler.postDelayed(this, 30 * 60 * 1000L)
         }
     }
 
@@ -69,7 +70,7 @@ class MainActivity : Activity() {
         super.onResume()
         loadPrices(false)
         handler.removeCallbacks(refreshRunnable)
-        handler.postDelayed(refreshRunnable, 5 * 60 * 1000L)
+        handler.postDelayed(refreshRunnable, 30 * 60 * 1000L)
     }
 
     override fun onPause() {
