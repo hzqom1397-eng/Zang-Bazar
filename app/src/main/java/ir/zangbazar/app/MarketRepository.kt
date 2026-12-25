@@ -21,10 +21,19 @@ object MarketRepository {
     private fun request(urlString: String): String {
         var currentUrl = urlString
         val visited = mutableSetOf<String>()
+        val redirectHistory = mutableListOf<String>()
 
-        repeat(8) {
-            if (!visited.add(currentUrl.lowercase(Locale.ROOT))) {
-                throw Exception("حلقه تغییر مسیر سایت شناسایی شد")
+        for (step in 0..10) {
+
+            val normalizedUrl = currentUrl
+                .trim()
+                .lowercase(Locale.ROOT)
+
+            if (!visited.add(normalizedUrl)) {
+                throw Exception(
+                    "حلقه تغییر مسیر: " +
+                    redirectHistory.joinToString(" -> ")
+                )
             }
 
             val connection = URL(currentUrl)
@@ -33,8 +42,6 @@ object MarketRepository {
             connection.requestMethod = "GET"
             connection.connectTimeout = 20000
             connection.readTimeout = 20000
-
-            // تغییر مسیر را خودمان کنترل می‌کنیم.
             connection.instanceFollowRedirects = false
 
             connection.setRequestProperty(
@@ -55,19 +62,28 @@ object MarketRepository {
             try {
                 val code = connection.responseCode
 
-                if (code == 301 || code == 302 ||
-                    code == 303 || code == 307 ||
-                    code == 308
-                ) {
-                    val location = connection.getHeaderField("Location")
-                        ?: throw Exception("آدرس انتقال سایت خالی است")
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location =
+                        connection.getHeaderField("Location")
+                            ?: throw Exception(
+                                "کد $code بدون آدرس انتقال"
+                            )
 
-                    currentUrl = URL(URL(currentUrl), location).toString()
-                    return@repeat
+                    val nextUrl =
+                        URL(URL(currentUrl), location).toString()
+
+                    redirectHistory.add(
+                        "$code: $currentUrl -> $nextUrl"
+                    )
+
+                    currentUrl = nextUrl
+                    continue
                 }
 
                 if (code != 200) {
-                    throw Exception("خطای HTTP: $code")
+                    throw Exception(
+                        "HTTP $code در آدرس $currentUrl"
+                    )
                 }
 
                 return connection.inputStream
@@ -79,7 +95,10 @@ object MarketRepository {
             }
         }
 
-        throw Exception("تعداد تغییر مسیرهای سایت بیش از حد مجاز است")
+        throw Exception(
+            "تعداد انتقال بیش از حد: " +
+            redirectHistory.joinToString(" -> ")
+        )
     }
 
     private fun normalizeDigits(value: String): String {
@@ -99,11 +118,17 @@ object MarketRepository {
     private fun cleanHtml(html: String): String {
         return html
             .replace(
-                Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE),
+                Regex(
+                    "<script[^>]*>[\\s\\S]*?</script>",
+                    RegexOption.IGNORE_CASE
+                ),
                 " "
             )
             .replace(
-                Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE),
+                Regex(
+                    "<style[^>]*>[\\s\\S]*?</style>",
+                    RegexOption.IGNORE_CASE
+                ),
                 " "
             )
             .replace(Regex("<[^>]*>"), " ")
@@ -161,7 +186,7 @@ object MarketRepository {
 
         } catch (e: Exception) {
             silverError =
-                "${e.javaClass.simpleName}: ${e.message ?: "خطای نامشخص"}"
+                e.message ?: e.javaClass.simpleName
             throw e
         }
     }
@@ -241,7 +266,7 @@ object MarketRepository {
             silverError = "قیمت با موفقیت دریافت شد"
 
         } catch (_: Exception) {
-            // علت خطا در silverError باقی می‌ماند.
+            // خطا برای نمایش روی کارت نگهداری می‌شود.
         }
 
         return result
