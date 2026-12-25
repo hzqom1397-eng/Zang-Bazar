@@ -4,6 +4,9 @@ package ir.zangbazar.app
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.CookieManager
+import java.net.CookiePolicy
+import java.net.URI
 import java.util.Locale
 
 data class MarketPrice(
@@ -20,15 +23,25 @@ object MarketRepository {
 
     private fun request(urlString: String): String {
         var currentUrl = urlString
+        val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
         val visited = mutableSetOf<String>()
         val history = mutableListOf<String>()
 
         for (step in 0..10) {
-            val normalized = currentUrl.trim().lowercase(Locale.ROOT)
 
-            if (!visited.add(normalized)) {
+            val uri = URL(currentUrl).toURI()
+
+            val cookieHeader = cookies.get(uri, emptyMap())
+                .entries
+                .filter { it.key.equals("Cookie", true) }
+                .flatMap { it.value }
+                .joinToString("; ")
+
+            val stateKey = currentUrl + "|" + cookieHeader
+
+            if (!visited.add(stateKey)) {
                 throw Exception(
-                    "حلقه انتقال: ${history.joinToString(" -> ")}"
+                    "حلقه انتقال سایت: ${history.joinToString(" -> ")}"
                 )
             }
 
@@ -36,42 +49,73 @@ object MarketRepository {
                 .openConnection() as HttpURLConnection
 
             connection.requestMethod = "GET"
-            connection.connectTimeout = 20000
-            connection.readTimeout = 20000
+            connection.connectTimeout = 25000
+            connection.readTimeout = 25000
             connection.instanceFollowRedirects = false
 
             connection.setRequestProperty(
                 "User-Agent",
-                "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
+                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
             )
+
             connection.setRequestProperty(
                 "Accept",
-                "text/html,application/xhtml+xml,application/json,*/*"
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
             )
+
             connection.setRequestProperty(
                 "Accept-Language",
                 "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7"
             )
-            connection.setRequestProperty("Connection", "close")
+
+            connection.setRequestProperty(
+                "Referer",
+                "https://noghresea.ir/"
+            )
+
+            connection.setRequestProperty(
+                "Connection",
+                "close"
+            )
+
+            if (cookieHeader.isNotBlank()) {
+                connection.setRequestProperty("Cookie", cookieHeader)
+            }
 
             try {
                 val code = connection.responseCode
 
+                // ذخیره کوکی‌هایی که سایت ارسال کرده است
+                try {
+                    cookies.put(uri, connection.headerFields)
+                } catch (_: Exception) {
+                }
+
                 if (code in listOf(301, 302, 303, 307, 308)) {
-                    val location = connection.getHeaderField("Location")
 
-                    if (location.isNullOrBlank()) {
-                        throw Exception(
-                            "HTTP $code بدون Location | آدرس: $currentUrl"
-                        )
-                    }
+                    val location =
+                        connection.getHeaderField("Location")
+                            ?: throw Exception(
+                                "HTTP $code بدون آدرس مقصد"
+                            )
 
-                    val nextUrl = URL(URL(currentUrl), location).toString()
+                    val nextUrl =
+                        URL(URL(currentUrl), location).toString()
 
-                    history.add("$code | $currentUrl -> $nextUrl")
+                    history.add("$code: $currentUrl -> $nextUrl")
 
-                    if (code == 307) {
-                        throw Exception("مقصد انتقال: $nextUrl")
+                    if (code == 307 && nextUrl == currentUrl) {
+                        val newCookieHeader = cookies.get(uri, emptyMap())
+                            .entries
+                            .filter { it.key.equals("Cookie", true) }
+                            .flatMap { it.value }
+                            .joinToString("; ")
+
+                        if (newCookieHeader == cookieHeader) {
+                            throw Exception(
+                                "انتقال ۳۰۷ تکراری بدون کوکی جدید: $nextUrl"
+                            )
+                        }
                     }
 
                     currentUrl = nextUrl
@@ -80,7 +124,7 @@ object MarketRepository {
 
                 if (code != 200) {
                     throw Exception(
-                        "HTTP $code\nآدرس: $currentUrl\nانتقال‌ها: ${history.joinToString(" -> ")}"
+                        "HTTP $code در آدرس $currentUrl"
                     )
                 }
 
@@ -94,7 +138,8 @@ object MarketRepository {
         }
 
         throw Exception(
-            "تعداد انتقال بیش از حد: ${history.joinToString(" -> ")}"
+            "تعداد انتقال‌ها بیش از حد: " +
+            history.joinToString(" -> ")
         )
     }
 
@@ -264,7 +309,7 @@ object MarketRepository {
             silverError = "قیمت با موفقیت دریافت شد"
 
         } catch (_: Exception) {
-            // خطا برای نمایش روی کارت نگهداری می‌شود.
+            // خطای نقره‌سی برای نمایش روی کارت نگهداری می‌شود.
         }
 
         return result
