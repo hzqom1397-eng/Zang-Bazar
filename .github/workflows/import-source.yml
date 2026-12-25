@@ -21,10 +21,11 @@ jobs:
         run: |
           set -e
 
-          ZIP_FILE="Zang-Bazar-2.0-Source-Ready.zip"
+          ZIP_FILE="Zang-Bazar-2.0-Source-Ready (1).zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Source ZIP not found: $ZIP_FILE"
+            ls -la
             exit 1
           fi
 
@@ -37,8 +38,6 @@ jobs:
             echo "Android project root not found in ZIP"
             exit 1
           fi
-
-          echo "Source directory: $SOURCE_DIR"
 
           rsync -a \
             --exclude='.git/' \
@@ -57,6 +56,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No source changes detected."
           else
-            git commit -m "Import Zang Bazar version 2.0"
+            git commit -m "Import Zang Bazar background fix"
             git push
           fi
