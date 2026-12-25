@@ -19,14 +19,16 @@ class ZangBazarApp : Application() {
 
     private fun schedulePriceAlerts() {
         val workManager = WorkManager.getInstance(this)
+
         val networkConstraint = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        // یک بررسی زودهنگام هنگام باز شدن برنامه؛ با اجرای دوره‌ای هم‌زمان نمی‌شود.
-        val immediateRequest = OneTimeWorkRequestBuilder<PriceAlertWorker>()
-            .setConstraints(networkConstraint)
-            .build()
+        // اجرای فوری هنگام باز شدن برنامه
+        val immediateRequest =
+            OneTimeWorkRequestBuilder<PriceAlertWorker>()
+                .setConstraints(networkConstraint)
+                .build()
 
         workManager.enqueueUniqueWork(
             "zang_bazar_price_alerts_now",
@@ -34,15 +36,18 @@ class ZangBazarApp : Application() {
             immediateRequest
         )
 
-        // حداقل فاصله مجاز WorkManager برای کار دوره‌ای ۱۵ دقیقه است.
+        // بررسی دوره‌ای هشدارها هر ۳۰ دقیقه
         val periodicRequest =
-            PeriodicWorkRequestBuilder<PriceAlertWorker>(15, TimeUnit.MINUTES)
+            PeriodicWorkRequestBuilder<PriceAlertWorker>(
+                30,
+                TimeUnit.MINUTES
+            )
                 .setConstraints(networkConstraint)
                 .build()
 
         workManager.enqueueUniquePeriodicWork(
             "zang_bazar_price_alerts",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             periodicRequest
         )
     }
