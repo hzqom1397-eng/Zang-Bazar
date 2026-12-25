@@ -154,7 +154,6 @@ class MainActivity : Activity() {
             setTextColor(goldColor)
             setPadding(0, dp(12), 0, dp(5))
         }
-
         root.addView(header)
 
         val subtitle = TextView(this).apply {
@@ -164,13 +163,11 @@ class MainActivity : Activity() {
             setTextColor(lightGold)
             setPadding(0, dp(2), 0, dp(12))
         }
-
         root.addView(subtitle)
 
         val separator = View(this).apply {
             setBackgroundColor(goldColor)
         }
-
         root.addView(
             separator,
             LinearLayout.LayoutParams(-1, dp(1))
@@ -184,7 +181,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(15), 0, dp(10))
         }
-
         root.addView(sectionTitle)
 
         val scroll = ScrollView(this).apply {
@@ -238,7 +234,6 @@ class MainActivity : Activity() {
             setTextColor(lightGold)
             setPadding(0, dp(8), 0, dp(8))
         }
-
         root.addView(lastUpdateText)
 
         val refresh = createGoldButton("⟳   به‌روزرسانی قیمت‌ها") {
@@ -252,9 +247,9 @@ class MainActivity : Activity() {
             }
         )
 
-        // دکمه افزودن مستقیم ویجت
+        // دکمه افزودن ویجت
         val widgetButton = createGoldButton(
-            "➕   افزودن ویجت زنگ بازار به صفحه اصلی"
+            "➕   افزودن ویجت زنگ بازار"
         ) {
             addWidgetToHome()
         }
@@ -282,8 +277,15 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    // درخواست افزودن ویجت به صفحه اصلی
+    // بررسی ثبت واقعی ویجت و ارسال درخواست به لانچر
     private fun addWidgetToHome() {
+
+        Toast.makeText(
+            this,
+            "در حال بررسی ویجت...",
+            Toast.LENGTH_SHORT
+        ).show()
+
         if (Build.VERSION.SDK_INT < 26) {
             Toast.makeText(
                 this,
@@ -301,6 +303,21 @@ class MainActivity : Activity() {
                 MarketWidgetProvider::class.java
             )
 
+            // بررسی ثبت Provider در اندروید
+            val registered = manager.installedProviders.any {
+                it.provider == provider
+            }
+
+            if (!registered) {
+                Toast.makeText(
+                    this,
+                    "خطا: ویجت در سیستم اندروید ثبت نشده است",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            // بررسی پشتیبانی لانچر از افزودن مستقیم
             if (!manager.isRequestPinAppWidgetSupported) {
                 Toast.makeText(
                     this,
@@ -310,24 +327,27 @@ class MainActivity : Activity() {
                 return
             }
 
+            // درخواست افزودن ویجت
             val accepted = manager.requestPinAppWidget(
                 provider,
                 null,
                 null
             )
 
-            if (!accepted) {
-                Toast.makeText(
-                    this,
-                    "لانچر درخواست افزودن ویجت را نپذیرفت",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            Toast.makeText(
+                this,
+                if (accepted) {
+                    "درخواست افزودن ویجت به لانچر ارسال شد"
+                } else {
+                    "لانچر درخواست افزودن ویجت را نپذیرفت"
+                },
+                Toast.LENGTH_LONG
+            ).show()
 
         } catch (e: Exception) {
             Toast.makeText(
                 this,
-                "خطا در افزودن ویجت: ${e.message}",
+                "خطای بررسی ویجت: ${e.message ?: "نامشخص"}",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -361,7 +381,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(goldColor)
         }
-
         card.addView(icon)
 
         val name = TextView(this).apply {
@@ -372,7 +391,6 @@ class MainActivity : Activity() {
             setTextColor(whiteColor)
             setPadding(0, dp(3), 0, dp(2))
         }
-
         card.addView(name)
 
         val symbol = TextView(this).apply {
@@ -381,7 +399,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(lightGold)
         }
-
         card.addView(symbol)
 
         val price = TextView(this).apply {
@@ -478,16 +495,12 @@ class MainActivity : Activity() {
                     if (!silverReceived) {
                         priceRows["NOGHRESEA"]?.apply {
                             text = "خطا: ${MarketRepository.silverError}"
-                            setTextColor(
-                                Color.rgb(255, 120, 120)
-                            )
+                            setTextColor(Color.rgb(255, 120, 120))
                         }
 
                         changeRows["NOGHRESEA"]?.apply {
                             text = "قیمت دریافت نشد"
-                            setTextColor(
-                                Color.rgb(255, 120, 120)
-                            )
+                            setTextColor(Color.rgb(255, 120, 120))
                         }
                     }
 
@@ -504,9 +517,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     priceRows["NOGHRESEA"]?.apply {
                         text = "خطا: ${e.message ?: "نامشخص"}"
-                        setTextColor(
-                            Color.rgb(255, 120, 120)
-                        )
+                        setTextColor(Color.rgb(255, 120, 120))
                     }
 
                     if (showMessage) {
