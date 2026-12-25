@@ -296,6 +296,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, AlertActivity::class.java)
+                        .putExtra("selected_symbol", asset.first)
                 )
             }
         }
@@ -329,7 +330,7 @@ class MainActivity : Activity() {
 
         val price = TextView(this).apply {
             text = "در انتظار قیمت"
-            textSize = 16f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(goldColor)
@@ -387,7 +388,7 @@ class MainActivity : Activity() {
 
                     prices.forEach { item ->
                         priceRows[item.symbol]?.text =
-                            formatter.format(item.price)
+                            formatter.format(item.price) + " تومان"
 
                         val change = changeRows[item.symbol]
 

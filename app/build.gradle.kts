@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ir.zangbazar.app"
+        applicationId = "ir.zangbazar.app.v2"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 1
+        versionName = "2.0"
     }
 
     signingConfigs {
