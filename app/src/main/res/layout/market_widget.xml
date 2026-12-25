@@ -11,16 +11,16 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="زنگ بازار"
-            android:textColor="#D9B85A"
-            android:textSize="18sp"
+            android:textColor="#D8B65C"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="در انتظار قیمت"
-            android:textColor="#B8C9BE"
+            android:textColor="#FFFFFF"
             android:textSize="10sp" />
 
     </LinearLayout>
@@ -37,30 +37,30 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="8dp"
-        android:layout_marginBottom="6dp"
-        android:background="#536B58" />
+        android:layout_marginBottom="8dp"
+        android:background="#92783C" />
 
     <TextView
         android:id="@+id/widget_prices"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:gravity="top"
         android:text="بیت‌کوین: --&#10;اتریوم: --&#10;گرام: --&#10;تتر: --&#10;انس طلا: --&#10;انس نقره: --&#10;نقره‌سی هر گرم: --"
         android:textColor="#FFFFFF"
         android:textSize="12sp"
-        android:lineSpacingExtra="3dp" />
+        android:lineSpacingExtra="3dp"
+        android:gravity="center_vertical" />
 
     <TextView
         android:id="@+id/widget_refresh"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="36dp"
         android:layout_marginTop="6dp"
         android:gravity="center"
-        android:background="#D9B85A"
-        android:text="به‌روزرسانی قیمت‌ها"
+        android:text="⟳  به‌روزرسانی قیمت‌ها"
         android:textColor="#10251D"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textSize="12sp" />
+        android:background="#D8B65C" />
 
 </LinearLayout>
