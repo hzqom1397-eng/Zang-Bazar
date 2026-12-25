@@ -27,10 +27,12 @@ object MarketRepository {
             "User-Agent",
             "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
         )
+
         connection.setRequestProperty(
             "Accept",
             "text/html,application/json,*/*"
         )
+
         connection.setRequestProperty(
             "Accept-Language",
             "fa-IR,fa;q=0.9,en;q=0.8"
@@ -38,7 +40,7 @@ object MarketRepository {
 
         try {
             if (connection.responseCode != 200) {
-                throw Exception("خطای دریافت اطلاعات")
+                throw Exception("خطا در دریافت اطلاعات")
             }
 
             return connection.inputStream
@@ -87,56 +89,38 @@ object MarketRepository {
     private fun extractSilverPrice(text: String): Double {
         val normalized = normalizeDigits(text)
 
-        val pattern = Regex(
-            """قیمت\s*نقره[\u200c\s]*(?:\([^)]*گرم[^)]*\))?[\u200c\s:：]*([0-9][0-9,٬٫.]*)\s*تومان"""
+        val patterns = listOf(
+            Regex(
+                """قیمت\s*نقره[\s\S]{0,60}?([0-9][0-9,٬٫.]*)\s*تومان"""
+            ),
+            Regex(
+                """قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
+            )
         )
 
-        val matches = pattern.findAll(normalized).toList()
+        for (pattern in patterns) {
+            val match = pattern.find(normalized) ?: continue
 
-        val priceText = matches.lastOrNull()
-            ?.groupValues
-            ?.get(1)
-            ?: throw Exception("قیمت نقره پیدا نشد")
+            val price = match.groupValues[1]
+                .replace(",", "")
+                .replace("٬", "")
+                .replace("٫", ".")
+                .toDoubleOrNull()
 
-        val price = priceText
-            .replace(",", "")
-            .replace("٬", "")
-            .replace("٫", ".")
-            .toDoubleOrNull()
-            ?: throw Exception("قیمت نامعتبر است")
-
-        if (price <= 0) {
-            throw Exception("قیمت نقره معتبر نیست")
+            if (price != null && price > 0) {
+                return price
+            }
         }
 
-        return price
+        throw Exception("قیمت نقره در سایت پیدا نشد")
     }
 
-    // منبع اول: سایت رسمی نقره‌سی
-    private fun getSilverPriceFromWebsite(): Double {
+    private fun getSilverPrice(): Double {
         val html = request(
             "https://noghresea.ir/silver-price"
         )
 
         return extractSilverPrice(cleanHtml(html))
-    }
-
-    // منبع دوم: آخرین پیام کانال رسمی نقره‌سی
-    private fun getSilverPriceFromTelegram(): Double {
-        val html = request(
-            "https://t.me/s/noghresea_ir"
-        )
-
-        return extractSilverPrice(cleanHtml(html))
-    }
-
-    // ابتدا سایت و در صورت خطا کانال رسمی
-    private fun getSilverPrice(): Double {
-        return try {
-            getSilverPriceFromWebsite()
-        } catch (_: Exception) {
-            getSilverPriceFromTelegram()
-        }
     }
 
     fun getPrices(): List<MarketPrice> {
@@ -217,8 +201,7 @@ object MarketRepository {
                 )
             )
         } catch (_: Exception) {
-            // اگر هر دو منبع در دسترس نبودند،
-            // قیمت سایر دارایی‌ها همچنان نمایش داده می‌شود.
+            // خطای نقره‌سی نباید مانع نمایش سایر قیمت‌ها شود.
         }
 
         return result
