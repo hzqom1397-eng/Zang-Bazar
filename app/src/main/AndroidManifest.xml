@@ -1,5 +1,4 @@
 
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -30,7 +29,6 @@
             android:name=".AlertActivity"
             android:exported="false" />
 
-        <!-- ویجت قیمت‌های زنگ بازار -->
         <receiver
             android:name=".MarketWidgetProvider"
             android:exported="true">
