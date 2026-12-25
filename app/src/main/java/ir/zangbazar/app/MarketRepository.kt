@@ -19,21 +19,33 @@ object MarketRepository {
             .openConnection() as HttpURLConnection
 
         connection.requestMethod = "GET"
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
+        connection.connectTimeout = 20000
+        connection.readTimeout = 20000
+        connection.instanceFollowRedirects = true
         connection.setRequestProperty(
             "User-Agent",
             "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
         )
+        connection.setRequestProperty(
+            "Accept",
+            "text/html,application/json,*/*"
+        )
+        connection.setRequestProperty(
+            "Accept-Language",
+            "fa-IR,fa;q=0.9,en;q=0.8"
+        )
 
         try {
             if (connection.responseCode != 200) {
-                throw Exception("خطا در دریافت قیمت")
+                throw Exception(
+                    "خطا در دریافت اطلاعات: ${connection.responseCode}"
+                )
             }
 
             return connection.inputStream
-                .bufferedReader()
+                .bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
+
         } finally {
             connection.disconnect()
         }
@@ -41,66 +53,53 @@ object MarketRepository {
 
     private fun normalizeDigits(value: String): String {
         return value
-            .replace('۰', '0')
-            .replace('۱', '1')
-            .replace('۲', '2')
-            .replace('۳', '3')
-            .replace('۴', '4')
-            .replace('۵', '5')
-            .replace('۶', '6')
-            .replace('۷', '7')
-            .replace('۸', '8')
-            .replace('۹', '9')
-            .replace('٠', '0')
-            .replace('١', '1')
-            .replace('٢', '2')
-            .replace('٣', '3')
-            .replace('٤', '4')
-            .replace('٥', '5')
-            .replace('٦', '6')
-            .replace('٧', '7')
-            .replace('٨', '8')
-            .replace('٩', '9')
+            .replace('۰', '0').replace('۱', '1')
+            .replace('۲', '2').replace('۳', '3')
+            .replace('۴', '4').replace('۵', '5')
+            .replace('۶', '6').replace('۷', '7')
+            .replace('۸', '8').replace('۹', '9')
+            .replace('٠', '0').replace('١', '1')
+            .replace('٢', '2').replace('٣', '3')
+            .replace('٤', '4').replace('٥', '5')
+            .replace('٦', '6').replace('٧', '7')
+            .replace('٨', '8').replace('٩', '9')
     }
 
-    private fun getNoghreseaPrice(): Double {
+    private fun getSilverPrice(): Double {
         val html = request(
             "https://noghresea.ir/silver-price"
         )
 
-        val text = normalizeDigits(
-            html.replace(Regex("<[^>]*>"), " ")
-                .replace("&nbsp;", " ")
-                .replace("&#160;", " ")
+        val pageText = html
+            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>"), " ")
+            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>"), " ")
+            .replace(Regex("<[^>]*>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&#160;", " ")
+            .replace("&zwnj;", " ")
+            .replace("&amp;", "&")
+
+        val normalized = normalizeDigits(pageText)
+
+        val pricePattern = Regex(
+            """قیمت\s*نقره\s*(?:\(\s*گرم\s*\))?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
         )
 
-        val patterns = listOf(
-            Regex(
-                """قیمت\s*نقره\s*\(گرم\)\s*([0-9,٬]+)\s*تومان"""
-            ),
-            Regex(
-                """نرخ\s*فعلی\s*[:：]?\s*([0-9,٬]+)\s*تومان"""
-            ),
-            Regex(
-                """قیمت\s*نقره\s*[:：]?\s*([0-9,٬]+)\s*تومان"""
-            )
-        )
+        val match = pricePattern.find(normalized)
+            ?: throw Exception("قیمت هر گرم در صفحه نقره‌سی پیدا نشد")
 
-        for (pattern in patterns) {
-            val match = pattern.find(text)
-            val rawPrice = match?.groupValues?.getOrNull(1)
+        val price = match.groupValues[1]
+            .replace(",", "")
+            .replace("٬", "")
+            .replace("٫", ".")
+            .toDoubleOrNull()
+            ?: throw Exception("قیمت نقره قابل تبدیل نیست")
 
-            val price = rawPrice
-                ?.replace(",", "")
-                ?.replace("٬", "")
-                ?.toDoubleOrNull()
-
-            if (price != null && price > 0) {
-                return price
-            }
+        if (price <= 0) {
+            throw Exception("قیمت نقره معتبر نیست")
         }
 
-        throw Exception("قیمت نقره‌سی پیدا نشد")
+        return price
     }
 
     fun getPrices(): List<MarketPrice> {
@@ -169,10 +168,8 @@ object MarketRepository {
         addMetal("XAU", "انس جهانی طلا")
         addMetal("XAG", "انس جهانی نقره")
 
-        // قیمت پایه هر گرم نقره از سایت نقره‌سی
-        // بدون افزودن کارمزد
         try {
-            val silverPrice = getNoghreseaPrice()
+            val silverPrice = getSilverPrice()
 
             result.add(
                 MarketPrice(
@@ -183,7 +180,7 @@ object MarketRepository {
                 )
             )
         } catch (_: Exception) {
-            // اختلال نقره‌سی نباید دریافت سایر قیمت‌ها را متوقف کند.
+            // خطای دریافت نقره‌سی نباید قیمت سایر دارایی‌ها را متوقف کند.
         }
 
         return result
