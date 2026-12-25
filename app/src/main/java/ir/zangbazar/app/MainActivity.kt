@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         )
 
         lastUpdateText = TextView(this).apply {
-            text = "آخرین به‌روزرسانی: در انتظار دریافت قیمت"
+            text = "آخرین بررسی: در انتظار دریافت قیمت"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(lightGold)
@@ -309,11 +309,12 @@ class MainActivity : Activity() {
 
         val price = TextView(this).apply {
             text = "در انتظار قیمت"
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(goldColor)
             setPadding(0, dp(7), 0, dp(2))
+            maxLines = 2
         }
 
         priceRows[asset.first] = price
@@ -348,6 +349,12 @@ class MainActivity : Activity() {
     }
 
     private fun loadPrices(showMessage: Boolean) {
+
+        priceRows["NOGHRESEA"]?.apply {
+            text = "در حال بررسی سایت..."
+            setTextColor(goldColor)
+        }
+
         if (showMessage) {
             Toast.makeText(
                 this,
@@ -366,8 +373,10 @@ class MainActivity : Activity() {
                     )
 
                     prices.forEach { item ->
-                        priceRows[item.symbol]?.text =
-                            formatter.format(item.price) + " تومان"
+                        priceRows[item.symbol]?.apply {
+                            text = formatter.format(item.price) + " تومان"
+                            setTextColor(goldColor)
+                        }
 
                         val change = changeRows[item.symbol]
 
@@ -386,18 +395,45 @@ class MainActivity : Activity() {
                         )
                     }
 
+                    val silverReceived = prices.any {
+                        it.symbol == "NOGHRESEA"
+                    }
+
+                    if (!silverReceived) {
+                        priceRows["NOGHRESEA"]?.apply {
+                            text = "خطا: ${MarketRepository.silverError}"
+                            setTextColor(
+                                Color.rgb(255, 120, 120)
+                            )
+                        }
+
+                        changeRows["NOGHRESEA"]?.apply {
+                            text = "قیمت دریافت نشد"
+                            setTextColor(
+                                Color.rgb(255, 120, 120)
+                            )
+                        }
+                    }
+
                     val time = SimpleDateFormat(
                         "HH:mm:ss",
                         Locale("fa", "IR")
                     ).format(Date())
 
                     lastUpdateText.text =
-                        "آخرین به‌روزرسانی موفق: $time"
+                        "آخرین بررسی قیمت‌ها: $time"
                 }
 
             } catch (e: Exception) {
-                if (showMessage) {
-                    runOnUiThread {
+                runOnUiThread {
+                    priceRows["NOGHRESEA"]?.apply {
+                        text = "خطا: ${e.message ?: "نامشخص"}"
+                        setTextColor(
+                            Color.rgb(255, 120, 120)
+                        )
+                    }
+
+                    if (showMessage) {
                         Toast.makeText(
                             this,
                             "خطا در دریافت قیمت‌ها؛ اتصال اینترنت را بررسی کن",
