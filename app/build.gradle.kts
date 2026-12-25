@@ -9,11 +9,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ir.zangbazar.app.v2"
+        applicationId = "ir.zangbazar.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.1"
+        versionCode = 3
+        versionName = "2.2"
+
     }
 
     signingConfigs {
@@ -45,4 +46,5 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
