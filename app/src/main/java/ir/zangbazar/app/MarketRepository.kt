@@ -21,19 +21,13 @@ object MarketRepository {
     private fun request(urlString: String): String {
         var currentUrl = urlString
         val visited = mutableSetOf<String>()
-        val redirectHistory = mutableListOf<String>()
+        val history = mutableListOf<String>()
 
         for (step in 0..10) {
+            val normalized = currentUrl.trim().lowercase(Locale.ROOT)
 
-            val normalizedUrl = currentUrl
-                .trim()
-                .lowercase(Locale.ROOT)
-
-            if (!visited.add(normalizedUrl)) {
-                throw Exception(
-                    "حلقه تغییر مسیر: " +
-                    redirectHistory.joinToString(" -> ")
-                )
+            if (!visited.add(normalized)) {
+                throw Exception("حلقه انتقال: ${history.joinToString(" -> ")}")
             }
 
             val connection = URL(currentUrl)
@@ -46,35 +40,40 @@ object MarketRepository {
 
             connection.setRequestProperty(
                 "User-Agent",
-                "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+                "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
             )
-
             connection.setRequestProperty(
                 "Accept",
-                "text/html,application/json,*/*"
+                "text/html,application/xhtml+xml,application/json,*/*"
             )
-
             connection.setRequestProperty(
                 "Accept-Language",
-                "fa-IR,fa;q=0.9,en;q=0.8"
+                "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7"
             )
+            connection.setRequestProperty("Connection", "close")
 
             try {
                 val code = connection.responseCode
 
                 if (code in listOf(301, 302, 303, 307, 308)) {
-                    val location =
-                        connection.getHeaderField("Location")
-                            ?: throw Exception(
-                                "کد $code بدون آدرس انتقال"
-                            )
+                    val location = connection.getHeaderField("Location")
 
-                    val nextUrl =
-                        URL(URL(currentUrl), location).toString()
+                    if (location.isNullOrBlank()) {
+                        throw Exception(
+                            "HTTP $code بدون Location | آدرس: $currentUrl"
+                        )
+                    }
 
-                    redirectHistory.add(
-                        "$code: $currentUrl -> $nextUrl"
-                    )
+                    val nextUrl = URL(URL(currentUrl), location).toString()
+
+                    history.add("$code | $currentUrl -> $nextUrl")
+
+                    // فعلاً مقصد را ثبت می‌کنیم تا علت خطا مشخص شود.
+                    if (code == 307) {
+                        throw Exception(
+                            "تشخیص انتقال ۳۰۷\nمبدأ: $currentUrl\nمقصد: $nextUrl"
+                        )
+                    }
 
                     currentUrl = nextUrl
                     continue
@@ -82,7 +81,7 @@ object MarketRepository {
 
                 if (code != 200) {
                     throw Exception(
-                        "HTTP $code در آدرس $currentUrl"
+                        "HTTP $code\nآدرس: $currentUrl\nانتقال‌ها: ${history.joinToString(" -> ")}"
                     )
                 }
 
@@ -96,8 +95,7 @@ object MarketRepository {
         }
 
         throw Exception(
-            "تعداد انتقال بیش از حد: " +
-            redirectHistory.joinToString(" -> ")
+            "تعداد انتقال بیش از حد: ${history.joinToString(" -> ")}"
         )
     }
 
@@ -118,17 +116,11 @@ object MarketRepository {
     private fun cleanHtml(html: String): String {
         return html
             .replace(
-                Regex(
-                    "<script[^>]*>[\\s\\S]*?</script>",
-                    RegexOption.IGNORE_CASE
-                ),
+                Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE),
                 " "
             )
             .replace(
-                Regex(
-                    "<style[^>]*>[\\s\\S]*?</style>",
-                    RegexOption.IGNORE_CASE
-                ),
+                Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE),
                 " "
             )
             .replace(Regex("<[^>]*>"), " ")
@@ -145,12 +137,8 @@ object MarketRepository {
         val normalized = normalizeDigits(text)
 
         val patterns = listOf(
-            Regex(
-                """قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""
-            ),
-            Regex(
-                """قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
-            )
+            Regex("""قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""),
+            Regex("""قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان""")
         )
 
         for (pattern in patterns) {
@@ -162,9 +150,7 @@ object MarketRepository {
                 .replace("٫", ".")
                 .toDoubleOrNull()
 
-            if (price != null && price > 0) {
-                return price
-            }
+            if (price != null && price > 0) return price
         }
 
         throw Exception("قیمت در متن صفحه پیدا نشد")
@@ -174,9 +160,7 @@ object MarketRepository {
         silverError = "در حال دریافت قیمت"
 
         try {
-            val html = request(
-                "https://noghresea.ir/silver-price"
-            )
+            val html = request("https://noghresea.ir/silver-price")
 
             if (html.isBlank()) {
                 throw Exception("پاسخ سایت خالی است")
@@ -185,8 +169,7 @@ object MarketRepository {
             return extractSilverPrice(cleanHtml(html))
 
         } catch (e: Exception) {
-            silverError =
-                e.message ?: e.javaClass.simpleName
+            silverError = e.message ?: e.javaClass.simpleName
             throw e
         }
     }
@@ -201,11 +184,7 @@ object MarketRepository {
         val json = JSONObject(request(nobitexUrl))
         val stats = json.getJSONObject("stats")
 
-        fun addCrypto(
-            key: String,
-            name: String,
-            symbol: String
-        ) {
+        fun addCrypto(key: String, name: String, symbol: String) {
             if (!stats.has(key)) return
 
             val item = stats.getJSONObject(key)
@@ -215,9 +194,8 @@ object MarketRepository {
                     name = name,
                     symbol = symbol,
                     price = item.getString("latest").toDouble() / 10.0,
-                    changePercent = item.optString(
-                        "dayChange", "0"
-                    ).toDoubleOrNull() ?: 0.0
+                    changePercent = item.optString("dayChange", "0")
+                        .toDoubleOrNull() ?: 0.0
                 )
             )
         }
@@ -266,7 +244,7 @@ object MarketRepository {
             silverError = "قیمت با موفقیت دریافت شد"
 
         } catch (_: Exception) {
-            // خطا برای نمایش روی کارت نگهداری می‌شود.
+            // خطا روی کارت نقره‌سی نمایش داده می‌شود.
         }
 
         return result
