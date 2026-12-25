@@ -14,7 +14,8 @@ import androidx.core.content.ContextCompat
 
 object PriceAlertNotifier {
 
-    private const val CHANNEL_ID = "zang_bazar_alerts"
+    // شناسه جدید برای ایجاد کانال صدادار تازه
+    private const val CHANNEL_ID = "zang_bazar_alerts_sound_v2"
 
     fun show(
         context: Context,
@@ -36,24 +37,29 @@ object PriceAlertNotifier {
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val soundUri = RingtoneManager.getDefaultUri(
-                RingtoneManager.TYPE_ALARM
+        val soundUri = RingtoneManager.getDefaultUri(
+            RingtoneManager.TYPE_ALARM
+        )
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(
+                AudioAttributes.CONTENT_TYPE_SONIFICATION
             )
+            .build()
 
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "هشدار قیمت زنگ بازار",
+                "هشدار صوتی قیمت زنگ بازار",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "صدای هشدار رسیدن قیمت به محدوده تعیین‌شده"
+                description = "هشدار صوتی رسیدن قیمت به محدوده تعیین‌شده"
                 setSound(soundUri, audioAttributes)
                 enableVibration(true)
+                vibrationPattern = longArrayOf(
+                    0, 500, 300, 500
+                )
             }
 
             manager.createNotificationChannel(channel)
@@ -75,6 +81,8 @@ object PriceAlertNotifier {
                 )
             )
             .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setSound(soundUri)
+            .setVibrate(longArrayOf(0, 500, 300, 500))
             .setAutoCancel(true)
             .build()
 
