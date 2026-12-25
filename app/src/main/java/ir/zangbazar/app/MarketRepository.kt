@@ -27,7 +27,9 @@ object MarketRepository {
             val normalized = currentUrl.trim().lowercase(Locale.ROOT)
 
             if (!visited.add(normalized)) {
-                throw Exception("حلقه انتقال: ${history.joinToString(" -> ")}")
+                throw Exception(
+                    "حلقه انتقال: ${history.joinToString(" -> ")}"
+                )
             }
 
             val connection = URL(currentUrl)
@@ -68,11 +70,8 @@ object MarketRepository {
 
                     history.add("$code | $currentUrl -> $nextUrl")
 
-                    // فعلاً مقصد را ثبت می‌کنیم تا علت خطا مشخص شود.
                     if (code == 307) {
-                        throw Exception(
-                            "تشخیص انتقال ۳۰۷\nمبدأ: $currentUrl\nمقصد: $nextUrl"
-                        )
+                        throw Exception("مقصد انتقال: $nextUrl")
                     }
 
                     currentUrl = nextUrl
@@ -116,11 +115,17 @@ object MarketRepository {
     private fun cleanHtml(html: String): String {
         return html
             .replace(
-                Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE),
+                Regex(
+                    "<script[^>]*>[\\s\\S]*?</script>",
+                    RegexOption.IGNORE_CASE
+                ),
                 " "
             )
             .replace(
-                Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE),
+                Regex(
+                    "<style[^>]*>[\\s\\S]*?</style>",
+                    RegexOption.IGNORE_CASE
+                ),
                 " "
             )
             .replace(Regex("<[^>]*>"), " ")
@@ -137,8 +142,12 @@ object MarketRepository {
         val normalized = normalizeDigits(text)
 
         val patterns = listOf(
-            Regex("""قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""),
-            Regex("""قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان""")
+            Regex(
+                """قیمت\s*نقره[\s\S]{0,100}?([0-9][0-9,٬٫.]*)\s*تومان"""
+            ),
+            Regex(
+                """قیمت\s*الان\s*[:：]?\s*([0-9][0-9,٬٫.]*)\s*تومان"""
+            )
         )
 
         for (pattern in patterns) {
@@ -150,7 +159,9 @@ object MarketRepository {
                 .replace("٫", ".")
                 .toDoubleOrNull()
 
-            if (price != null && price > 0) return price
+            if (price != null && price > 0) {
+                return price
+            }
         }
 
         throw Exception("قیمت در متن صفحه پیدا نشد")
@@ -160,7 +171,9 @@ object MarketRepository {
         silverError = "در حال دریافت قیمت"
 
         try {
-            val html = request("https://noghresea.ir/silver-price")
+            val html = request(
+                "https://noghresea.ir/silver-price"
+            )
 
             if (html.isBlank()) {
                 throw Exception("پاسخ سایت خالی است")
@@ -169,7 +182,8 @@ object MarketRepository {
             return extractSilverPrice(cleanHtml(html))
 
         } catch (e: Exception) {
-            silverError = e.message ?: e.javaClass.simpleName
+            silverError =
+                e.message ?: e.javaClass.simpleName
             throw e
         }
     }
@@ -184,7 +198,11 @@ object MarketRepository {
         val json = JSONObject(request(nobitexUrl))
         val stats = json.getJSONObject("stats")
 
-        fun addCrypto(key: String, name: String, symbol: String) {
+        fun addCrypto(
+            key: String,
+            name: String,
+            symbol: String
+        ) {
             if (!stats.has(key)) return
 
             val item = stats.getJSONObject(key)
@@ -194,8 +212,10 @@ object MarketRepository {
                     name = name,
                     symbol = symbol,
                     price = item.getString("latest").toDouble() / 10.0,
-                    changePercent = item.optString("dayChange", "0")
-                        .toDoubleOrNull() ?: 0.0
+                    changePercent = item.optString(
+                        "dayChange",
+                        "0"
+                    ).toDoubleOrNull() ?: 0.0
                 )
             )
         }
@@ -244,7 +264,7 @@ object MarketRepository {
             silverError = "قیمت با موفقیت دریافت شد"
 
         } catch (_: Exception) {
-            // خطا روی کارت نقره‌سی نمایش داده می‌شود.
+            // خطا برای نمایش روی کارت نگهداری می‌شود.
         }
 
         return result
