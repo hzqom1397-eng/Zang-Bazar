@@ -3,6 +3,8 @@ package ir.zangbazar.app
 
 import android.Manifest
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -130,6 +132,7 @@ class MainActivity : Activity() {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(18).toFloat()
+
             if (strokeColor != Color.TRANSPARENT) {
                 setStroke(dp(1), strokeColor)
             }
@@ -151,6 +154,7 @@ class MainActivity : Activity() {
             setTextColor(goldColor)
             setPadding(0, dp(12), 0, dp(5))
         }
+
         root.addView(header)
 
         val subtitle = TextView(this).apply {
@@ -160,11 +164,13 @@ class MainActivity : Activity() {
             setTextColor(lightGold)
             setPadding(0, dp(2), 0, dp(12))
         }
+
         root.addView(subtitle)
 
         val separator = View(this).apply {
             setBackgroundColor(goldColor)
         }
+
         root.addView(
             separator,
             LinearLayout.LayoutParams(-1, dp(1))
@@ -178,6 +184,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(15), 0, dp(10))
         }
+
         root.addView(sectionTitle)
 
         val scroll = ScrollView(this).apply {
@@ -231,6 +238,7 @@ class MainActivity : Activity() {
             setTextColor(lightGold)
             setPadding(0, dp(8), 0, dp(8))
         }
+
         root.addView(lastUpdateText)
 
         val refresh = createGoldButton("⟳   به‌روزرسانی قیمت‌ها") {
@@ -239,6 +247,20 @@ class MainActivity : Activity() {
 
         root.addView(
             refresh,
+            LinearLayout.LayoutParams(-1, dp(50)).apply {
+                setMargins(0, dp(4), 0, dp(7))
+            }
+        )
+
+        // دکمه افزودن مستقیم ویجت
+        val widgetButton = createGoldButton(
+            "➕   افزودن ویجت زنگ بازار به صفحه اصلی"
+        ) {
+            addWidgetToHome()
+        }
+
+        root.addView(
+            widgetButton,
             LinearLayout.LayoutParams(-1, dp(50)).apply {
                 setMargins(0, dp(4), 0, dp(7))
             }
@@ -260,10 +282,60 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    // درخواست افزودن ویجت به صفحه اصلی
+    private fun addWidgetToHome() {
+        if (Build.VERSION.SDK_INT < 26) {
+            Toast.makeText(
+                this,
+                "این قابلیت به اندروید ۸ یا بالاتر نیاز دارد",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        try {
+            val manager = AppWidgetManager.getInstance(this)
+
+            val provider = ComponentName(
+                this,
+                MarketWidgetProvider::class.java
+            )
+
+            if (!manager.isRequestPinAppWidgetSupported) {
+                Toast.makeText(
+                    this,
+                    "لانچر گوشی افزودن مستقیم ویجت را پشتیبانی نمی‌کند",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            val accepted = manager.requestPinAppWidget(
+                provider,
+                null,
+                null
+            )
+
+            if (!accepted) {
+                Toast.makeText(
+                    this,
+                    "لانچر درخواست افزودن ویجت را نپذیرفت",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "خطا در افزودن ویجت: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun createAssetCard(
         asset: Triple<String, String, String>
     ): LinearLayout {
-
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -274,8 +346,10 @@ class MainActivity : Activity() {
 
             setOnClickListener {
                 startActivity(
-                    Intent(this@MainActivity, AlertActivity::class.java)
-                        .putExtra("selected_symbol", asset.first)
+                    Intent(
+                        this@MainActivity,
+                        AlertActivity::class.java
+                    ).putExtra("selected_symbol", asset.first)
                 )
             }
         }
@@ -287,6 +361,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(goldColor)
         }
+
         card.addView(icon)
 
         val name = TextView(this).apply {
@@ -297,6 +372,7 @@ class MainActivity : Activity() {
             setTextColor(whiteColor)
             setPadding(0, dp(3), 0, dp(2))
         }
+
         card.addView(name)
 
         val symbol = TextView(this).apply {
@@ -305,6 +381,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(lightGold)
         }
+
         card.addView(symbol)
 
         val price = TextView(this).apply {
@@ -349,7 +426,6 @@ class MainActivity : Activity() {
     }
 
     private fun loadPrices(showMessage: Boolean) {
-
         priceRows["NOGHRESEA"]?.apply {
             text = "در حال بررسی سایت..."
             setTextColor(goldColor)
