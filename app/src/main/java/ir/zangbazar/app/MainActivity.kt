@@ -94,26 +94,6 @@ class MainActivity : Activity() {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 100
             )
-        } else {
-            startPriceService()
-        }
-    }
-
-    private fun startPriceService() {
-        val serviceIntent = Intent(this, PriceMonitorService::class.java)
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(serviceIntent)
-            } else {
-                startService(serviceIntent)
-            }
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "شروع پایش قیمت ناموفق بود",
-                Toast.LENGTH_LONG
-            ).show()
         }
     }
 
@@ -130,11 +110,9 @@ class MainActivity : Activity() {
 
         if (requestCode == 100) {
             if (
-                grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
+                grantResults.isEmpty() ||
+                grantResults[0] != PackageManager.PERMISSION_GRANTED
             ) {
-                startPriceService()
-            } else {
                 Toast.makeText(
                     this,
                     "برای دریافت هشدار، اجازه اعلان را فعال کن",

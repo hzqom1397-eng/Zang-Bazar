@@ -22,3 +22,10 @@ Workflow موجود در `.github/workflows/android.yml` از Secretهای `KEYS
 
 ## نسخه ۲.۰
 این نسخه با شناسه مستقل `ir.zangbazar.app.v2` ساخته می‌شود تا نسخه قبلی روی گوشی حذف نشود و اطلاعات آن محفوظ بماند. امضای انتشار از Secretهای `KEYSTORE_BASE64` و `KEYSTORE_PASSWORD` با alias برابر `zangbazar` استفاده می‌کند. برای همه به‌روزرسانی‌های آینده نسخه ۲.۰ باید همین کلید ثابت حفظ شود.
+
+
+## Background price alerts (revised)
+
+Background checks are handled by one WorkManager worker. The app schedules an immediate one-time check when the application process starts and a periodic check with a 15-minute interval. Android WorkManager may defer execution because of Doze, battery saver, network availability, and manufacturer power management; it does not guarantee exact timing. Five-minute checks while the app is open are only for refreshing the visible price screen, not a guaranteed background schedule. WorkManager persists and reschedules eligible work across device restarts.
+
+Alert notifications use a new sound-enabled channel ID (`zang_bazar_alerts_sound_v2`). On Android 8+, the user can still mute or change this channel in system notification settings. Android 13+ notification permission must be granted for alerts to appear.
