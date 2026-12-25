@@ -31,6 +31,8 @@
 
         <receiver
             android:name=".MarketWidgetProvider"
+            android:label="زنگ بازار - ویجت"
+            android:icon="@drawable/ic_launcher_zang"
             android:exported="true">
 
             <intent-filter>
