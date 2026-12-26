@@ -29,21 +29,23 @@
             android:text="در انتظار قیمت"
             android:textColor="#FFFFFF"
             android:textSize="10sp" />
+
     </LinearLayout>
 
-    <View
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp"
-        android:background="#92783C" />
+        android:background="#92783C"
+        android:text="" />
 
     <TextView
         android:id="@+id/widget_prices"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:text="بیت‌کوین: --&#10;اتریوم: --&#10;گرام: --&#10;تتر: --&#10;انس طلا: --&#10;انس نقره: --&#10;نقره‌سی هر گرم: --"
+        android:text="بیت‌کوین: در انتظار قیمت&#10;اتریوم: در انتظار قیمت&#10;گرام: در انتظار قیمت&#10;تتر: در انتظار قیمت&#10;انس طلا: در انتظار قیمت&#10;انس نقره: در انتظار قیمت&#10;نقره‌سی هر گرم: در انتظار قیمت"
         android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:lineSpacingExtra="3dp"
