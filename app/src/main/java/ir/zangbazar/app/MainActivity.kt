@@ -3,6 +3,7 @@ package ir.zangbazar.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -247,7 +248,6 @@ class MainActivity : Activity() {
             }
         )
 
-        // دکمه افزودن ویجت
         val widgetButton = createGoldButton(
             "➕   افزودن ویجت زنگ بازار"
         ) {
@@ -277,14 +277,8 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    // بررسی ثبت واقعی ویجت و ارسال درخواست به لانچر
+    // درخواست افزودن ویجت همراه با دریافت تأیید واقعی لانچر
     private fun addWidgetToHome() {
-
-        Toast.makeText(
-            this,
-            "در حال بررسی ویجت...",
-            Toast.LENGTH_SHORT
-        ).show()
 
         if (Build.VERSION.SDK_INT < 26) {
             Toast.makeText(
@@ -303,7 +297,6 @@ class MainActivity : Activity() {
                 MarketWidgetProvider::class.java
             )
 
-            // بررسی ثبت Provider در اندروید
             val registered = manager.installedProviders.any {
                 it.provider == provider
             }
@@ -311,13 +304,12 @@ class MainActivity : Activity() {
             if (!registered) {
                 Toast.makeText(
                     this,
-                    "خطا: ویجت در سیستم اندروید ثبت نشده است",
+                    "ویجت در سیستم اندروید ثبت نشده است",
                     Toast.LENGTH_LONG
                 ).show()
                 return
             }
 
-            // بررسی پشتیبانی لانچر از افزودن مستقیم
             if (!manager.isRequestPinAppWidgetSupported) {
                 Toast.makeText(
                     this,
@@ -327,19 +319,37 @@ class MainActivity : Activity() {
                 return
             }
 
-            // درخواست افزودن ویجت
+            val callbackIntent = Intent(
+                this,
+                WidgetPinReceiver::class.java
+            )
+
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 31) {
+                    PendingIntent.FLAG_MUTABLE
+                } else {
+                    0
+                }
+
+            val callback = PendingIntent.getBroadcast(
+                this,
+                777,
+                callbackIntent,
+                flags
+            )
+
             val accepted = manager.requestPinAppWidget(
                 provider,
                 null,
-                null
+                callback
             )
 
             Toast.makeText(
                 this,
                 if (accepted) {
-                    "درخواست افزودن ویجت به لانچر ارسال شد"
+                    "درخواست ارسال شد؛ منتظر تأیید لانچر هستیم"
                 } else {
-                    "لانچر درخواست افزودن ویجت را نپذیرفت"
+                    "لانچر درخواست را نپذیرفت"
                 },
                 Toast.LENGTH_LONG
             ).show()
@@ -347,7 +357,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(
                 this,
-                "خطای بررسی ویجت: ${e.message ?: "نامشخص"}",
+                "خطای ویجت: ${e.message ?: "نامشخص"}",
                 Toast.LENGTH_LONG
             ).show()
         }
