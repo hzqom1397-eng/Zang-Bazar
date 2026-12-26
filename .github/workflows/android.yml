@@ -34,6 +34,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Diagnose Android Manifest XML
+        run: |
+          set -euo pipefail
+
+          echo "========== MANIFEST CONTENT =========="
+          nl -ba app/src/main/AndroidManifest.xml
+
+          echo "========== XML VALIDATION =========="
+
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              ET.parse(path)
+              print("MANIFEST XML IS VALID")
+          except ET.ParseError as error:
+              print("MANIFEST XML ERROR:")
+              print(error)
+              raise SystemExit(1)
+          PY
+
       - name: Restore permanent signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -62,7 +85,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon --stacktrace assembleRelease
 
       - name: Verify APK signature
         run: |
