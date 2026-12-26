@@ -25,18 +25,12 @@ class MarketWidgetProvider : AppWidgetProvider() {
         manager: AppWidgetManager,
         widgetIds: IntArray
     ) {
+        // نمایش فوری ویجت، حتی قبل از دریافت قیمت‌ها
         widgetIds.forEach { id ->
-            val views = RemoteViews(
-                context.packageName,
-                R.layout.market_widget
+            manager.updateAppWidget(
+                id,
+                createWidgetViews(context, null)
             )
-
-            views.setTextViewText(
-                R.id.widget_updated,
-                "در حال دریافت قیمت..."
-            )
-
-            manager.updateAppWidget(id, views)
         }
 
         requestRefresh(context)
@@ -55,37 +49,18 @@ class MarketWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH =
             "ir.zangbazar.app.ACTION_WIDGET_REFRESH"
 
-        private fun requestRefresh(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
+        private const val UNIQUE_WORK_NAME =
+            "zang_bazar_widget_refresh"
 
-            val request =
-                OneTimeWorkRequestBuilder<PriceAlertWorker>()
-                    .setConstraints(constraints)
-                    .build()
-
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "zang_bazar_widget_refresh",
-                ExistingWorkPolicy.KEEP,
-                request
-            )
-        }
-
-        fun updateWidgets(
+        private fun createWidgetViews(
             context: Context,
-            prices: List<MarketPrice>
-        ) {
-            val manager = AppWidgetManager.getInstance(context)
+            prices: List<MarketPrice>?
+        ): RemoteViews {
 
-            val component = ComponentName(
-                context,
-                MarketWidgetProvider::class.java
+            val views = RemoteViews(
+                context.packageName,
+                R.layout.market_widget
             )
-
-            val ids = manager.getAppWidgetIds(component)
-
-            if (ids.isEmpty()) return
 
             val names = listOf(
                 "BTC" to "بیت‌کوین",
@@ -103,82 +78,130 @@ class MarketWidgetProvider : AppWidgetProvider() {
 
             val lines = names.map { (symbol, name) ->
 
-                val item = prices.firstOrNull {
+                val item = prices?.firstOrNull {
                     it.symbol.equals(symbol, ignoreCase = true)
                 }
 
-                val priceText = if (item != null) {
-                    formatter.format(item.price) + " تومان"
-                } else if (symbol == "NOGHRESEA") {
-                    MarketRepository.silverError
-                } else {
-                    "دریافت نشد"
+                val priceText = when {
+                    item != null ->
+                        formatter.format(item.price) + " تومان"
+
+                    prices == null ->
+                        "در انتظار قیمت"
+
+                    symbol == "NOGHRESEA" ->
+                        MarketRepository.silverError
+
+                    else ->
+                        "دریافت نشد"
                 }
 
                 "$name: $priceText"
             }
+
+            views.setTextViewText(
+                R.id.widget_prices,
+                lines.joinToString("\n")
+            )
 
             val time = SimpleDateFormat(
                 "HH:mm",
                 Locale.getDefault()
             ).format(Date())
 
-            ids.forEach { id ->
-
-                val views = RemoteViews(
-                    context.packageName,
-                    R.layout.market_widget
-                )
-
-                views.setTextViewText(
-                    R.id.widget_prices,
-                    lines.joinToString("\n")
-                )
-
-                views.setTextViewText(
-                    R.id.widget_updated,
+            views.setTextViewText(
+                R.id.widget_updated,
+                if (prices == null) {
+                    "در انتظار دریافت قیمت"
+                } else {
                     "آخرین بروزرسانی: $time"
-                )
-
-                val openIntent = Intent(
-                    context,
-                    MainActivity::class.java
-                )
-
-                val openPendingIntent = PendingIntent.getActivity(
-                    context,
-                    100,
-                    openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or
-                        PendingIntent.FLAG_IMMUTABLE
-                )
-
-                views.setOnClickPendingIntent(
-                    R.id.widget_root,
-                    openPendingIntent
-                )
-
-                val refreshIntent = Intent(
-                    context,
-                    MarketWidgetProvider::class.java
-                ).apply {
-                    action = ACTION_REFRESH
                 }
+            )
 
-                val refreshPendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    101,
-                    refreshIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or
-                        PendingIntent.FLAG_IMMUTABLE
+            // باز کردن برنامه با لمس ویجت
+            val openIntent = Intent(
+                context,
+                MainActivity::class.java
+            )
+
+            val openPendingIntent = PendingIntent.getActivity(
+                context,
+                100,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+            )
+
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                openPendingIntent
+            )
+
+            // به‌روزرسانی با لمس دکمه
+            val refreshIntent = Intent(
+                context,
+                MarketWidgetProvider::class.java
+            ).apply {
+                action = ACTION_REFRESH
+            }
+
+            val refreshPendingIntent = PendingIntent.getBroadcast(
+                context,
+                101,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+            )
+
+            views.setOnClickPendingIntent(
+                R.id.widget_refresh,
+                refreshPendingIntent
+            )
+
+            return views
+        }
+
+        private fun requestRefresh(context: Context) {
+            try {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+
+                val request =
+                    OneTimeWorkRequestBuilder<PriceAlertWorker>()
+                        .setConstraints(constraints)
+                        .build()
+
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    UNIQUE_WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    request
                 )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
 
-                views.setOnClickPendingIntent(
-                    R.id.widget_refresh,
-                    refreshPendingIntent
+        fun updateWidgets(
+            context: Context,
+            prices: List<MarketPrice>
+        ) {
+            val manager = AppWidgetManager.getInstance(context)
+
+            val component = ComponentName(
+                context,
+                MarketWidgetProvider::class.java
+            )
+
+            val ids = manager.getAppWidgetIds(component)
+
+            if (ids.isEmpty()) return
+
+            ids.forEach { id ->
+                manager.updateAppWidget(
+                    id,
+                    createWidgetViews(context, prices)
                 )
-
-                manager.updateAppWidget(id, views)
             }
         }
     }
